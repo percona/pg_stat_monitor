@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Measure `cpu_user_time` and `cpu_sys_time` per execution, so nested statements no longer overwrite their parent's values.
+
 ## [2.4.1]
 
 ### Changed
