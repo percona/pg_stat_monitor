@@ -26,7 +26,7 @@
 #include <catalog/pg_class.h>
 #include <commands/dbcommands.h>
 #include <commands/explain.h>
-#include <common/ip.h>
+#include <executor/instrument.h>
 #include <funcapi.h>
 #include <jit/jit.h>
 #include <libpq/libpq-be.h>
@@ -35,8 +35,6 @@
 #include <nodes/pg_list.h>
 #include <optimizer/planner.h>
 #include <parser/analyze.h>
-#include <parser/parsetree.h>
-#include <parser/scanner.h>
 #include <parser/scansup.h>
 #include <storage/ipc.h>
 #include <storage/proc.h>
@@ -51,6 +49,10 @@
 #if PG_VERSION_NUM >= 180000
 #include <commands/explain_state.h>
 #include <commands/explain_format.h>
+#endif
+
+#if PG_VERSION_NUM < 190000
+#include <parser/scanner.h>
 #endif
 
 #include "guc.h"

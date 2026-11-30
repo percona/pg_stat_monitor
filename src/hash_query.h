@@ -18,7 +18,6 @@
 
 #include <postgres.h>
 
-#include <executor/instrument.h>
 #include <storage/lwlock.h>
 #include <storage/spin.h>
 #include <utils/dsa.h>
