@@ -14,7 +14,6 @@
 
 #include <postgres.h>
 
-#include <storage/ipc.h>
 #include <storage/shmem.h>
 #include <utils/memutils.h>
 
