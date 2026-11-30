@@ -42,6 +42,7 @@
 #include <tcop/utility.h>
 #include <utils/acl.h>
 #include <utils/builtins.h>
+#include <utils/hsearch.h>
 #include <utils/lsyscache.h>
 #include <utils/memutils.h>
 #include <utils/tuplestore.h>
@@ -133,13 +134,14 @@ typedef struct pgsmRunningStmt
 } pgsmRunningStmt;
 
 static pgsmRunningStmt *running_stmt = NULL;
+
+static HTAB *query_exec_hash = NULL;
 static List *lentries = NIL;
 
 static char relations[REL_LST][REL_LEN];
 
 static int	num_relations;		/* Number of relation in the query */
 static bool system_init = false;
-static struct rusage rusage_start;
 
 /* Cached per-backend information */
 static char datname[NAMEDATALEN];
@@ -264,6 +266,23 @@ static pgsmQueryStats *pgsm_find_query_stats(int64 queryid);
 static void pgsm_delete_query_stats(int64 queryid);
 static int64 get_pgsm_query_id_hash(const char *norm_query, int len);
 
+/*
+ * State of one execution of a statement. We cannot rely on queryId because
+ * executions of the same statement can overlap (open cursors, recursion), so
+ * use queryDesc to reference the exact execution.
+ */
+typedef struct pgsmQueryExec
+{
+	QueryDesc  *queryDesc;		/* hash key - MUST BE FIRST */
+	SysInfo		sysinfo;		/* CPU time used by the execution */
+} pgsmQueryExec;
+
+static void pgsm_create_query_exec_hash(void);
+static void pgsm_create_query_exec(QueryDesc *queryDesc);
+static pgsmQueryExec *pgsm_find_query_exec(QueryDesc *queryDesc);
+static void pgsm_query_exec_cleanup_callback(void *arg);
+static void pgsm_add_cpu_time(SysInfo *sys_info, const struct rusage *rusage_start);
+
 static void pgsm_cleanup_callback(void *arg);
 static void pgsm_subxact_callback(SubXactEvent event, SubTransactionId mySubid,
 								  SubTransactionId parentSubid, void *arg);
@@ -277,7 +296,6 @@ static MemoryContextCallback mem_cxt_reset_callback =
 };
 
 static void pgsm_update_query_stats(pgsmQueryStats *stats,
-									const SysInfo *sys_info,
 									double plan_total_time,
 									double exec_total_time,
 									uint64 rows,
@@ -381,6 +399,23 @@ _PG_init(void)
 	ExecutorCheckPerms_hook = pgsm_ExecutorCheckPerms;
 
 	RegisterSubXactCallback(pgsm_subxact_callback, NULL);
+
+	pgsm_create_query_exec_hash();
+}
+
+/*
+ * Create the hash table for tracking executions.
+ */
+static void
+pgsm_create_query_exec_hash(void)
+{
+	HASHCTL		ctl;
+
+	ctl.keysize = sizeof(QueryDesc *);
+	ctl.entrysize = sizeof(pgsmQueryExec);
+	ctl.hcxt = TopMemoryContext;
+	query_exec_hash = hash_create("pg_stat_monitor executions", 16, &ctl,
+								  HASH_ELEM | HASH_BLOBS | HASH_CONTEXT);
 }
 
 /*
@@ -552,9 +587,6 @@ pgsm_post_parse_analyze(ParseState *pstate, Query *query, JumbleState *jstate)
 static void
 pgsm_ExecutorStart(QueryDesc *queryDesc, int eflags)
 {
-	if (pgsm_enabled(nesting_level))
-		getrusage(RUSAGE_SELF, &rusage_start);
-
 #if PG_VERSION_NUM >= 190000
 
 	/*
@@ -594,6 +626,8 @@ pgsm_ExecutorStart(QueryDesc *queryDesc, int eflags)
 								 queryDesc->operation);
 		}
 
+		pgsm_create_query_exec(queryDesc);
+
 #if PG_VERSION_NUM < 190000
 
 		/*
@@ -614,7 +648,7 @@ pgsm_ExecutorStart(QueryDesc *queryDesc, int eflags)
 }
 
 /*
- * ExecutorRun hook: track nesting depth and the running statement
+ * ExecutorRun hook: track nesting depth, the running statement and CPU time
  */
 static void
 #if PG_VERSION_NUM >= 180000
@@ -624,6 +658,8 @@ pgsm_ExecutorRun(QueryDesc *queryDesc, ScanDirection direction, uint64 count,
 				 bool execute_once)
 #endif
 {
+	pgsmQueryExec *query_exec = pgsm_find_query_exec(queryDesc);
+	struct rusage rusage_start;
 	pgsmRunningStmt running;
 
 	bool		track_running = (pgsm_track == PGSM_TRACK_ALL) &&
@@ -647,6 +683,9 @@ pgsm_ExecutorRun(QueryDesc *queryDesc, ScanDirection direction, uint64 count,
 	nesting_level++;
 	PG_TRY();
 	{
+		if (query_exec)
+			getrusage(RUSAGE_SELF, &rusage_start);
+
 		if (prev_ExecutorRun)
 		{
 #if PG_VERSION_NUM >= 180000
@@ -663,6 +702,9 @@ pgsm_ExecutorRun(QueryDesc *queryDesc, ScanDirection direction, uint64 count,
 			standard_ExecutorRun(queryDesc, direction, count, execute_once);
 #endif
 		}
+
+		if (query_exec)
+			pgsm_add_cpu_time(&query_exec->sysinfo, &rusage_start);
 	}
 	PG_FINALLY();
 	{
@@ -677,19 +719,29 @@ pgsm_ExecutorRun(QueryDesc *queryDesc, ScanDirection direction, uint64 count,
 }
 
 /*
- * ExecutorFinish hook: all we need do is track nesting depth
+ * ExecutorFinish hook: track nesting depth and CPU time
  */
 static void
 pgsm_ExecutorFinish(QueryDesc *queryDesc)
 {
+	pgsmQueryExec *query_exec = pgsm_find_query_exec(queryDesc);
+
 	nesting_level++;
 
 	PG_TRY();
 	{
+		struct rusage rusage_start;
+
+		if (query_exec)
+			getrusage(RUSAGE_SELF, &rusage_start);
+
 		if (prev_ExecutorFinish)
 			prev_ExecutorFinish(queryDesc);
 		else
 			standard_ExecutorFinish(queryDesc);
+
+		if (query_exec)
+			pgsm_add_cpu_time(&query_exec->sysinfo, &rusage_start);
 	}
 	PG_FINALLY();
 	{
@@ -731,8 +783,7 @@ pgsm_ExecutorEnd(QueryDesc *queryDesc)
 		PlanInfo	plan_info;
 		PlanInfo   *plan_ptr = NULL;
 		pgsmQueryStats *stats;
-		struct rusage rusage_end;
-		SysInfo		sys_info;
+		pgsmQueryExec *query_exec = pgsm_find_query_exec(queryDesc);
 
 		/* Extract the plan information in case of SELECT statement */
 		if (queryDesc->operation == CMD_SELECT && pgsm_enable_query_plan)
@@ -779,14 +830,12 @@ pgsm_ExecutorEnd(QueryDesc *queryDesc)
 		InstrEndLoop(queryDesc->totaltime);
 #endif
 
-		getrusage(RUSAGE_SELF, &rusage_end);
-		sys_info.utime = time_diff(rusage_end.ru_utime, rusage_start.ru_utime);
-		sys_info.stime = time_diff(rusage_end.ru_stime, rusage_start.ru_stime);
-
 		stats->cmd_type = queryDesc->operation;
 
+		if (query_exec)
+			stats->sysinfo = query_exec->sysinfo;
+
 		pgsm_update_query_stats(stats,
-								&sys_info,	/* SysInfo */
 								0,	/* plan_total_time */
 #if PG_VERSION_NUM >= 190000
 								INSTR_TIME_GET_MILLISEC(queryDesc->query_instr->total), /* exec_total_time */
@@ -1010,7 +1059,6 @@ pgsm_planner_hook(Query *parse, const char *query_string, int cursorOptions, Par
 		if (stats)
 		{
 			pgsm_update_query_stats(stats,
-									NULL,	/* SysInfo */
 									INSTR_TIME_GET_MILLISEC(duration),	/* plan_total_time */
 									0,	/* exec_total_time */
 									0,	/* rows */
@@ -1125,8 +1173,7 @@ pgsm_ProcessUtility(PlannedStmt *pstmt, const char *queryString,
 		instr_time	start;
 		instr_time	duration;
 		uint64		rows;
-		struct rusage rusage_end;
-		SysInfo		sys_info;
+		struct rusage rusage_start;
 		BufferUsage bufusage;
 		BufferUsage bufusage_start;
 		WalUsage	walusage;
@@ -1195,9 +1242,7 @@ pgsm_ProcessUtility(PlannedStmt *pstmt, const char *queryString,
 		 * former value, which'd otherwise be a good idea.
 		 */
 
-		getrusage(RUSAGE_SELF, &rusage_end);
-		sys_info.utime = time_diff(rusage_end.ru_utime, rusage_start.ru_utime);
-		sys_info.stime = time_diff(rusage_end.ru_stime, rusage_start.ru_stime);
+		pgsm_add_cpu_time(&stats.sysinfo, &rusage_start);
 
 		INSTR_TIME_SET_CURRENT(duration);
 		INSTR_TIME_SUBTRACT(duration, start);
@@ -1218,7 +1263,6 @@ pgsm_ProcessUtility(PlannedStmt *pstmt, const char *queryString,
 		BufferUsageAccumDiff(&bufusage, &pgBufferUsage, &bufusage_start);
 
 		pgsm_update_query_stats(&stats,
-								&sys_info,	/* SysInfo */
 								0,	/* plan_total_time */
 								INSTR_TIME_GET_MILLISEC(duration),	/* exec_total_time */
 								rows,	/* rows */
@@ -1344,7 +1388,6 @@ pg_get_client_addr(void)
 
 static void
 pgsm_update_query_stats(pgsmQueryStats *stats,
-						const SysInfo *sys_info,
 						double plan_total_time,
 						double exec_total_time,
 						uint64 rows,
@@ -1393,11 +1436,6 @@ pgsm_update_query_stats(pgsmQueryStats *stats,
 #endif
 	}
 
-	if (sys_info)
-	{
-		stats->sysinfo.utime += sys_info->utime;
-		stats->sysinfo.stime += sys_info->stime;
-	}
 	if (walusage)
 	{
 		stats->walusage.wal_records += walusage->wal_records;
@@ -1739,6 +1777,61 @@ pgsm_find_query_stats(int64 queryid)
 	}
 
 	return NULL;
+}
+
+/*
+ * Start tracking an execution.
+ */
+static void
+pgsm_create_query_exec(QueryDesc *queryDesc)
+{
+	MemoryContext cxt = queryDesc->estate->es_query_cxt;
+	MemoryContextCallback *cb;
+	pgsmQueryExec *query_exec;
+
+	/* Allocate memory for callback first */
+	cb = MemoryContextAlloc(cxt, sizeof(MemoryContextCallback));
+
+	query_exec = hash_search(query_exec_hash, &queryDesc, HASH_ENTER, NULL);
+	memset(&query_exec->sysinfo, 0, sizeof(SysInfo));
+
+	/* Cleanup entry once associated execution context goes away */
+	cb->func = pgsm_query_exec_cleanup_callback;
+	cb->arg = queryDesc;
+	MemoryContextRegisterResetCallback(cxt, cb);
+}
+
+/*
+ * Find an execution.  Returns NULL if the execution is not tracked.
+ */
+static pgsmQueryExec *
+pgsm_find_query_exec(QueryDesc *queryDesc)
+{
+	return hash_search(query_exec_hash, &queryDesc, HASH_FIND, NULL);
+}
+
+/*
+ * Cleanup callback for an execution that removes it from the hash.
+ */
+static void
+pgsm_query_exec_cleanup_callback(void *arg)
+{
+	QueryDesc  *queryDesc = (QueryDesc *) arg;
+
+	hash_search(query_exec_hash, &queryDesc, HASH_REMOVE, NULL);
+}
+
+/*
+ * Add the CPU time used since rusage_start.
+ */
+static void
+pgsm_add_cpu_time(SysInfo *sys_info, const struct rusage *rusage_start)
+{
+	struct rusage rusage_end;
+
+	getrusage(RUSAGE_SELF, &rusage_end);
+	sys_info->utime += time_diff(rusage_end.ru_utime, rusage_start->ru_utime);
+	sys_info->stime += time_diff(rusage_end.ru_stime, rusage_start->ru_stime);
 }
 
 static void
