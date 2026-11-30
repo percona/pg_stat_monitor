@@ -52,6 +52,7 @@ tests += {
       'state',
       'tags',
       'top_query',
+      'cpu_time',
       'user',
       'version'
     ],

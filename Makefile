@@ -26,6 +26,7 @@ REGRESS = basic \
 	application_name \
 	application_name_unique \
 	top_query \
+	cpu_time \
 	different_parent_queries \
 	cmd_type \
 	error \

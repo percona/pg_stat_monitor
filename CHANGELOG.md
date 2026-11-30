@@ -5,6 +5,8 @@
 ### Fixed
 
 - Truncate `top_query` text to `pgsm_query_max_len` the same as we do with query text
+- Fix `cpu_user_time` and `cpu_sys_time` of statements that run nested statements.
+- Count only the actual time spent running a statement in `cpu_user_time` and `cpu_sys_time`, the same as `total_exec_time`.
 
 ## [2.4.1]
 
