@@ -18,6 +18,14 @@ $$ LANGUAGE plpgsql;
 SELECT add2(1, 2);
 SELECT query, top_query FROM pg_stat_monitor ORDER BY query COLLATE "C";
 
+-- top_query is truncated to pgsm_query_max_len
+SELECT pg_stat_monitor_reset();
+SELECT setting::int AS max_len FROM pg_settings WHERE name = 'pg_stat_monitor.pgsm_query_max_len' \gset
+SELECT format('SELECT add(1, 2) /* %s */', repeat('x', :max_len)) AS long_query \gset
+:long_query;
+SELECT query, top_query = left(:'long_query', :max_len) AS top_query_truncated
+FROM pg_stat_monitor WHERE top_query IS NOT NULL ORDER BY query COLLATE "C";
+
 -- make sure that we handle nested queries correctly
 
 DO $$

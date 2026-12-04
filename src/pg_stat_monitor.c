@@ -1918,6 +1918,11 @@ pgsm_store(const pgsmQueryStats *stats, const PlanInfo *plan_info,
 	{
 		int			parent_query_len = strlen(parent_query);
 
+		/* Truncate length if necessary */
+		if (parent_query_len > pgsm_query_max_len)
+			parent_query_len = pg_mbcliplen(parent_query, parent_query_len,
+											pgsm_query_max_len);
+
 		query_dsa_area = get_dsa_area_for_query_text();
 
 		/*

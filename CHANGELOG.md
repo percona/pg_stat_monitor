@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Truncate `top_query` text to `pgsm_query_max_len` the same as we do with query text
+
 ## [2.4.1]
 
 ### Changed
