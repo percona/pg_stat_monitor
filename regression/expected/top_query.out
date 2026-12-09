@@ -66,6 +66,29 @@ FROM pg_stat_monitor WHERE top_query IS NOT NULL ORDER BY query COLLATE "C";
  (SELECT $1 + $2) | t
 (1 row)
 
+-- a statement can free its own text while it is running
+CREATE FUNCTION top_query_dealloc() RETURNS int AS
+$$
+BEGIN
+    DEALLOCATE top_query_stmt;
+    RETURN add(1, 2);
+END
+$$ LANGUAGE plpgsql;
+PREPARE top_query_stmt AS SELECT top_query_dealloc();
+SELECT pg_stat_monitor_reset();
+ pg_stat_monitor_reset 
+-----------------------
+ 
+(1 row)
+
+DO $$ BEGIN EXECUTE 'EXPLAIN ANALYZE EXECUTE top_query_stmt'; END $$;
+SELECT query, top_query FROM pg_stat_monitor WHERE top_query LIKE '%top_query_dealloc%';
+      query       |                       top_query                       
+------------------+-------------------------------------------------------
+ (SELECT $1 + $2) | PREPARE top_query_stmt AS SELECT top_query_dealloc();
+(1 row)
+
+DROP FUNCTION top_query_dealloc;
 -- make sure that we handle nested queries correctly
 DO $$
 DECLARE
