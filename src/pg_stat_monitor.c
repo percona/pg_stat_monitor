@@ -100,7 +100,6 @@ static MemoryContext PgsmMemoryContext;
 
 /* Current nesting depth of planner/ExecutorRun/ProcessUtility calls */
 static int	nesting_level = 0;
-static int	max_nesting_level;
 
 #if PG_VERSION_NUM < 170000
 /* Before planner nesting level was counted separately */
@@ -122,9 +121,18 @@ static int	hist_bucket_count_total;
 /* Upper bounds of histogram buckets, last one INFINITY */
 static double hist_bucket_timings[MAX_RESPONSE_BUCKET + 2];
 
-/* The array to store outer layer query id */
-static int64 *nested_queryids;
-static char **nested_query_txts;
+/*
+ * Represents a running statement in the execution stack.
+ */
+typedef struct pgsmRunningStmt
+{
+	int64		queryid;
+	char	   *query_text;
+	int			nesting_level;	/* nesting level the statement runs at */
+	struct pgsmRunningStmt *prev;	/* parent statement */
+} pgsmRunningStmt;
+
+static pgsmRunningStmt *running_stmt = NULL;
 static List *lentries = NIL;
 
 static char relations[REL_LST][REL_LEN];
@@ -316,8 +324,6 @@ static void pgsm_lock_release(pgsmSharedState *pgsm);
 void
 _PG_init(void)
 {
-	MemoryContext oldctx;
-
 	elog(DEBUG2, "[pg_stat_monitor] pg_stat_monitor: %s().", __FUNCTION__);
 
 	/*
@@ -375,19 +381,6 @@ _PG_init(void)
 	ExecutorCheckPerms_hook = pgsm_ExecutorCheckPerms;
 
 	RegisterSubXactCallback(pgsm_subxact_callback, NULL);
-
-	/*
-	 * Use max_stack_depth as a very high and very rough estimate for maximum
-	 * query nesting.
-	 */
-	max_nesting_level = max_stack_depth;
-
-	oldctx = MemoryContextSwitchTo(TopMemoryContext);
-
-	nested_queryids = palloc_array(int64, max_nesting_level);
-	nested_query_txts = palloc0_array(char *, max_nesting_level);
-
-	MemoryContextSwitchTo(oldctx);
 }
 
 /*
@@ -549,8 +542,6 @@ pgsm_post_parse_analyze(ParseState *pstate, Query *query, JumbleState *jstate)
 						 get_pgsm_query_id_hash(hash_text, hash_text_len),
 						 store_text, store_text_len, query->commandType);
 
-	Assert(list_length(lentries) <= max_nesting_level);
-
 	if (norm_query)
 		pfree(norm_query);
 }
@@ -623,7 +614,7 @@ pgsm_ExecutorStart(QueryDesc *queryDesc, int eflags)
 }
 
 /*
- * ExecutorRun hook: all we need do is track nesting depth
+ * ExecutorRun hook: track nesting depth and the running statement
  */
 static void
 #if PG_VERSION_NUM >= 180000
@@ -633,10 +624,24 @@ pgsm_ExecutorRun(QueryDesc *queryDesc, ScanDirection direction, uint64 count,
 				 bool execute_once)
 #endif
 {
-	if (nesting_level >= 0 && nesting_level < max_nesting_level)
+	pgsmRunningStmt running;
+
+	bool		track_running = (pgsm_track == PGSM_TRACK_ALL) &&
+		!IsParallelWorker() &&
+		(queryDesc->plannedstmt->queryId != INT64CONST(0));
+
+	if (track_running)
 	{
-		nested_queryids[nesting_level] = queryDesc->plannedstmt->queryId;
-		nested_query_txts[nesting_level] = pstrdup(queryDesc->sourceText);
+		/*
+		 * Some statements may free their source text while running, so we
+		 * need to make a local copy of it.
+		 */
+		running.queryid = queryDesc->plannedstmt->queryId;
+		running.query_text = pnstrdup(queryDesc->sourceText,
+									  (Size) pgsm_query_max_len + MAX_MULTIBYTE_CHAR_LEN);
+		running.nesting_level = nesting_level;
+		running.prev = running_stmt;
+		running_stmt = &running;
 	}
 
 	nesting_level++;
@@ -662,12 +667,10 @@ pgsm_ExecutorRun(QueryDesc *queryDesc, ScanDirection direction, uint64 count,
 	PG_FINALLY();
 	{
 		nesting_level--;
-		if (nesting_level >= 0 && nesting_level < max_nesting_level)
+		if (track_running)
 		{
-			nested_queryids[nesting_level] = INT64CONST(0);
-			if (nested_query_txts[nesting_level])
-				pfree(nested_query_txts[nesting_level]);
-			nested_query_txts[nesting_level] = NULL;
+			running_stmt = running.prev;
+			pfree(running.query_text);
 		}
 	}
 	PG_END_TRY();
@@ -1813,10 +1816,11 @@ pgsm_store(const pgsmQueryStats *stats, const PlanInfo *plan_info,
 		extract_query_comments(query, comments, sizeof(comments));
 
 	/* Update parent id if needed */
-	if (pgsm_track == PGSM_TRACK_ALL && nesting_level > 0 && nesting_level < max_nesting_level)
+	if (pgsm_track == PGSM_TRACK_ALL && running_stmt != NULL &&
+		running_stmt->nesting_level == nesting_level - 1)
 	{
-		key.parentid = nested_queryids[nesting_level - 1];
-		parent_query = nested_query_txts[nesting_level - 1];
+		key.parentid = running_stmt->queryid;
+		parent_query = running_stmt->query_text;
 	}
 	else
 	{
