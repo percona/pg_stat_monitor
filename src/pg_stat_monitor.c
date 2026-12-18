@@ -136,7 +136,8 @@ typedef struct pgsmRunningStmt
 static pgsmRunningStmt *running_stmt = NULL;
 
 static HTAB *query_exec_hash = NULL;
-static List *lentries = NIL;
+static List *parsed_stmts = NIL;
+static List *planned_stmts = NIL;
 
 static char relations[REL_LST][REL_LEN];
 
@@ -151,7 +152,7 @@ static uint32 client_ip = PGSM_INVALID_IP;
 static char *pgsm_explain(QueryDesc *queryDesc);
 
 static void pgsm_shmem_startup(void);
-static void extract_query_comments(const char *query, char *comments, size_t max_len);
+static void extract_query_comments(const char *query, int query_len, char *comments, size_t max_len);
 static void set_histogram_bucket_timings(void);
 static double histogram_bucket_boundary(int index);
 static int	get_histogram_bucket(double q_time);
@@ -232,17 +233,18 @@ static Datum intarray_get_datum(const int32 *arr, int len);
 static int64 pgsm_hash_string(const char *str, int len);
 
 /*
- * Structure to accumulate query statistics in local memory before putting them into bucket.
+ * Statement statistics.
  */
 typedef struct pgsmQueryStats
 {
 	pgsmHashKey key;			/* key used to find/create the shared
 								 * pgsmEntry */
 	int64		pgsm_query_id;	/* pgsm generate normalized query hash */
-	char	   *query;			/* query text, palloc'd in local context */
+	char	   *query;			/* query text */
+	char	   *comments;		/* comments of the query if they are extracted
+								 * already, NULL otherwise */
 	char		appname[NAMEDATALEN];	/* application name */
 	char		username[NAMEDATALEN];	/* user name */
-	SubTransactionId subxid;	/* subtransaction the query belongs to */
 	CmdType		cmd_type;		/* query command type
 								 * SELECT/UPDATE/DELETE/INSERT */
 
@@ -259,13 +261,6 @@ typedef struct pgsmQueryStats
 	int			parallel_workers_launched;
 } pgsmQueryStats;
 
-static MemoryContext pgsm_memory_context(void);
-static pgsmQueryStats *pgsm_add_query_stats(int64 queryid, int64 planid, int64 pgsm_query_id, const char *query_text, int query_len, CmdType cmd_type);
-static void pgsm_fill_query_stats(pgsmQueryStats *stats, int64 queryid, int64 planid, int64 pgsm_query_id, const char *query_text, CmdType cmd_type);
-static pgsmQueryStats *pgsm_find_query_stats(int64 queryid);
-static void pgsm_delete_query_stats(int64 queryid);
-static int64 get_pgsm_query_id_hash(const char *norm_query, int len);
-
 /*
  * State of one execution of a statement. We cannot rely on queryId because
  * executions of the same statement can overlap (open cursors, recursion), so
@@ -274,15 +269,62 @@ static int64 get_pgsm_query_id_hash(const char *norm_query, int len);
 typedef struct pgsmQueryExec
 {
 	QueryDesc  *queryDesc;		/* hash key - MUST BE FIRST */
-	SysInfo		sysinfo;		/* CPU time used by the execution */
+	pgsmQueryStats stats;		/* statistics of the execution */
 } pgsmQueryExec;
 
 static void pgsm_create_query_exec_hash(void);
+static void pgsm_fill_query_stats(pgsmQueryStats *stats, int64 queryid, int64 pgsm_query_id, const char *query_text, const char *comments, CmdType cmd_type);
 static void pgsm_create_query_exec(QueryDesc *queryDesc);
 static pgsmQueryExec *pgsm_find_query_exec(QueryDesc *queryDesc);
 static void pgsm_query_exec_cleanup_callback(void *arg);
 static void pgsm_add_cpu_time(SysInfo *sys_info, const struct rusage *rusage_start);
 
+/* Maximum number of parsed statements to keep */
+#define PGSM_PARSED_STMTS_MAX	1024
+
+/*
+ * Query text and pgsm_query_id of a statement, collected by parse analysis.
+ *
+ * A statement is analyzed once, but can be executed any number of times, so
+ * executions only read the record: it lives till the end of the transaction.
+ */
+typedef struct pgsmParsedStmt
+{
+	int64		queryid;
+	int64		pgsm_query_id;	/* pgsm generate normalized query hash */
+	char	   *query;			/* query text, palloc'd in local context and
+								 * clipped to pgsm_query_max_len */
+	char	   *comments;		/* comments of the query if its text is
+								 * clipped, NULL otherwise */
+} pgsmParsedStmt;
+
+static pgsmParsedStmt *pgsm_add_parsed_stmt(int64 queryid, int64 pgsm_query_id, const char *query_text, int query_len);
+static pgsmParsedStmt *pgsm_find_parsed_stmt(int64 queryid);
+static void pgsm_update_parsed_stmt(pgsmParsedStmt *parsed, int64 pgsm_query_id, const char *query_text, int query_len);
+static void pgsm_set_parsed_stmt_text(pgsmParsedStmt *parsed, const char *query_text, int query_len);
+
+/*
+ * Planning counters of a statement that was planned, but not started yet.
+ *
+ * They belong to one execution only: the first execution of the statement
+ * claims them.
+ */
+typedef struct pgsmPlannedStmt
+{
+	int64		queryid;
+	SubTransactionId subxid;	/* subtransaction the statement belongs to */
+
+	int64		plancalls;		/* # of times the statement was planned */
+	double		plan_total_time;	/* planning time, in msec */
+	BufferUsage bufusage;		/* buffer usage of planning */
+	WalUsage	walusage;		/* WAL usage of planning */
+} pgsmPlannedStmt;
+
+static pgsmPlannedStmt *pgsm_add_planned_stmt(int64 queryid);
+static pgsmPlannedStmt *pgsm_find_planned_stmt(int64 queryid);
+static int64 get_pgsm_query_id_hash(const char *norm_query, int len);
+
+static MemoryContext pgsm_memory_context(void);
 static void pgsm_cleanup_callback(void *arg);
 static void pgsm_subxact_callback(SubXactEvent event, SubTransactionId mySubid,
 								  SubTransactionId parentSubid, void *arg);
@@ -296,6 +338,7 @@ static MemoryContextCallback mem_cxt_reset_callback =
 };
 
 static void pgsm_update_query_stats(pgsmQueryStats *stats,
+									int64 plancalls,
 									double plan_total_time,
 									double exec_total_time,
 									uint64 rows,
@@ -489,6 +532,7 @@ pgsm_post_parse_analyze(ParseState *pstate, Query *query, JumbleState *jstate)
 	char	   *norm_query = NULL;
 	int			norm_query_len;
 	int			location;
+	pgsmParsedStmt *parsed;
 
 	if (prev_post_parse_analyze_hook)
 		prev_post_parse_analyze_hook(pstate, query, jstate);
@@ -567,15 +611,23 @@ pgsm_post_parse_analyze(ParseState *pstate, Query *query, JumbleState *jstate)
 	store_text = pgsm_normalized_query ? hash_text : query_text;
 	store_text_len = pgsm_normalized_query ? hash_text_len : query_len;
 
-	/*
-	 * At this point, we don't know which bucket this query will land in, so
-	 * passing 0. The store function MUST later update it based on the current
-	 * bucket value. The correct bucket value will be needed then to search
-	 * the hash table, or create the appropriate entry.
-	 */
-	pgsm_add_query_stats(query->queryId, 0,
-						 get_pgsm_query_id_hash(hash_text, hash_text_len),
-						 store_text, store_text_len, query->commandType);
+	parsed = pgsm_find_parsed_stmt(query->queryId);
+	if (parsed == NULL)
+	{
+		pgsm_add_parsed_stmt(query->queryId,
+							 get_pgsm_query_id_hash(hash_text, hash_text_len),
+							 store_text, store_text_len);
+	}
+	else
+	{
+		/*
+		 * Update with the latest analyze results, as there still possible
+		 * some differences
+		 */
+		pgsm_update_parsed_stmt(parsed,
+								get_pgsm_query_id_hash(hash_text, hash_text_len),
+								store_text, store_text_len);
+	}
 
 	if (norm_query)
 		pfree(norm_query);
@@ -611,21 +663,6 @@ pgsm_ExecutorStart(QueryDesc *queryDesc, int eflags)
 	if (pgsm_enabled(nesting_level) &&
 		queryDesc->plannedstmt->queryId != INT64CONST(0))
 	{
-		/*
-		 * Make sure a local stats entry exists before the query runs, so its
-		 * snapshot of the execution info (application_name, user) reflects
-		 * the state at statement start.
-		 */
-		if (pgsm_find_query_stats(queryDesc->plannedstmt->queryId) == NULL)
-		{
-			int			query_len = strlen(queryDesc->sourceText);
-
-			pgsm_add_query_stats(queryDesc->plannedstmt->queryId, 0,
-								 get_pgsm_query_id_hash(queryDesc->sourceText, query_len),
-								 queryDesc->sourceText, query_len,
-								 queryDesc->operation);
-		}
-
 		pgsm_create_query_exec(queryDesc);
 
 #if PG_VERSION_NUM < 190000
@@ -704,7 +741,7 @@ pgsm_ExecutorRun(QueryDesc *queryDesc, ScanDirection direction, uint64 count,
 		}
 
 		if (query_exec)
-			pgsm_add_cpu_time(&query_exec->sysinfo, &rusage_start);
+			pgsm_add_cpu_time(&query_exec->stats.sysinfo, &rusage_start);
 	}
 	PG_FINALLY();
 	{
@@ -741,7 +778,7 @@ pgsm_ExecutorFinish(QueryDesc *queryDesc)
 			standard_ExecutorFinish(queryDesc);
 
 		if (query_exec)
-			pgsm_add_cpu_time(&query_exec->sysinfo, &rusage_start);
+			pgsm_add_cpu_time(&query_exec->stats.sysinfo, &rusage_start);
 	}
 	PG_FINALLY();
 	{
@@ -777,13 +814,13 @@ static void
 pgsm_ExecutorEnd(QueryDesc *queryDesc)
 {
 	int64		queryId = queryDesc->plannedstmt->queryId;
+	pgsmQueryExec *query_exec = pgsm_find_query_exec(queryDesc);
 
-	if (queryId != INT64CONST(0) && pgsm_query_instr(queryDesc) && pgsm_enabled(nesting_level))
+	if (query_exec && queryId != INT64CONST(0) && pgsm_query_instr(queryDesc) && pgsm_enabled(nesting_level))
 	{
 		PlanInfo	plan_info;
 		PlanInfo   *plan_ptr = NULL;
-		pgsmQueryStats *stats;
-		pgsmQueryExec *query_exec = pgsm_find_query_exec(queryDesc);
+		pgsmQueryStats *stats = &query_exec->stats;
 
 		/* Extract the plan information in case of SELECT statement */
 		if (queryDesc->operation == CMD_SELECT && pgsm_enable_query_plan)
@@ -806,18 +843,7 @@ pgsm_ExecutorEnd(QueryDesc *queryDesc)
 			plan_ptr = &plan_info;
 		}
 
-		stats = pgsm_find_query_stats(queryId);
-		if (stats == NULL)
-		{
-			int			query_len = strlen(queryDesc->sourceText);
-
-			stats = pgsm_add_query_stats(queryId, plan_ptr ? plan_ptr->planid : 0,
-										 get_pgsm_query_id_hash(queryDesc->sourceText, query_len),
-										 queryDesc->sourceText, query_len,
-										 queryDesc->operation);
-		}
-
-		if (stats->key.planid == 0 && plan_ptr != NULL)
+		if (plan_ptr != NULL)
 			stats->key.planid = plan_ptr->planid;
 
 #if PG_VERSION_NUM < 190000
@@ -830,12 +856,8 @@ pgsm_ExecutorEnd(QueryDesc *queryDesc)
 		InstrEndLoop(queryDesc->totaltime);
 #endif
 
-		stats->cmd_type = queryDesc->operation;
-
-		if (query_exec)
-			stats->sysinfo = query_exec->sysinfo;
-
 		pgsm_update_query_stats(stats,
+								0,	/* plancalls */
 								0,	/* plan_total_time */
 #if PG_VERSION_NUM >= 190000
 								INSTR_TIME_GET_MILLISEC(queryDesc->query_instr->total), /* exec_total_time */
@@ -870,8 +892,6 @@ pgsm_ExecutorEnd(QueryDesc *queryDesc)
 		prev_ExecutorEnd(queryDesc);
 	else
 		standard_ExecutorEnd(queryDesc);
-
-	pgsm_delete_query_stats(queryId);
 
 	num_relations = 0;
 }
@@ -972,6 +992,7 @@ pgsm_planner_hook(Query *parse, const char *query_string, int cursorOptions, Par
 	 */
 
 	bool		enabled;
+
 #if PG_VERSION_NUM >= 170000
 	enabled = pgsm_enabled(nesting_level);
 #else
@@ -980,13 +1001,11 @@ pgsm_planner_hook(Query *parse, const char *query_string, int cursorOptions, Par
 
 	if (enabled && pgsm_track_planning && query_string && queryId != INT64CONST(0))
 	{
-		pgsmQueryStats *stats = NULL;
+		pgsmPlannedStmt *planned;
 		instr_time	start;
 		instr_time	duration;
 		BufferUsage bufusage_start;
-		BufferUsage bufusage;
 		WalUsage	walusage_start;
-		WalUsage	walusage;
 
 		/* We need to track buffer usage as the planner can access them. */
 		bufusage_start = pgBufferUsage;
@@ -997,17 +1016,6 @@ pgsm_planner_hook(Query *parse, const char *query_string, int cursorOptions, Par
 		 */
 		walusage_start = pgWalUsage;
 		INSTR_TIME_SET_CURRENT(start);
-
-		stats = pgsm_find_query_stats(queryId);
-		if (stats == NULL)
-		{
-			int			query_len = strlen(query_string);
-
-			stats = pgsm_add_query_stats(queryId, 0,
-										 get_pgsm_query_id_hash(query_string, query_len),
-										 query_string, query_len,
-										 parse->commandType);
-		}
 
 #if PG_VERSION_NUM >= 170000
 		nesting_level++;
@@ -1047,31 +1055,14 @@ pgsm_planner_hook(Query *parse, const char *query_string, int cursorOptions, Par
 		INSTR_TIME_SET_CURRENT(duration);
 		INSTR_TIME_SUBTRACT(duration, start);
 
-		/* calc differences of buffer counters. */
-		memset(&bufusage, 0, sizeof(BufferUsage));
-		BufferUsageAccumDiff(&bufusage, &pgBufferUsage, &bufusage_start);
+		planned = pgsm_find_planned_stmt(queryId);
+		if (planned == NULL)
+			planned = pgsm_add_planned_stmt(queryId);
 
-		/* calc differences of WAL counters. */
-		memset(&walusage, 0, sizeof(WalUsage));
-		WalUsageAccumDiff(&walusage, &pgWalUsage, &walusage_start);
-
-		/* The plan details are captured when the query finishes */
-		if (stats)
-		{
-			pgsm_update_query_stats(stats,
-									INSTR_TIME_GET_MILLISEC(duration),	/* plan_total_time */
-									0,	/* exec_total_time */
-									0,	/* rows */
-									&bufusage,	/* bufusage */
-									&walusage,	/* walusage */
-									NULL,	/* jitusage */
-									0,	/* parallel_workers_to_launch */
-									0,	/* parallel_workers_launched */
-									0); /* plan_origin */
-
-			/* Record the planning event itself. */
-			stats->plancalls++;
-		}
+		planned->plancalls++;
+		planned->plan_total_time += INSTR_TIME_GET_MILLISEC(duration);
+		BufferUsageAccumDiff(&planned->bufusage, &pgBufferUsage, &bufusage_start);
+		WalUsageAccumDiff(&planned->walusage, &pgWalUsage, &walusage_start);
 	}
 	else
 	{
@@ -1179,36 +1170,40 @@ pgsm_ProcessUtility(PlannedStmt *pstmt, const char *queryString,
 		WalUsage	walusage;
 		WalUsage	walusage_start;
 		pgsmQueryStats stats = {0};
-		pgsmQueryStats *stashed;
+		pgsmParsedStmt *parsed;
+		int64		pgsm_query_id;
+		char	   *query;
+		char	   *comments = NULL;
 
 		/*
-		 * If there is an entry for the query in the list, use it as it has
-		 * normalized query text. We have to copy entry to the stack here as
-		 * statement execution may cleanup memory context that stores entries
-		 * list.
+		 * If parse analysis saved the statement, use its normalized query
+		 * text.  We have to copy the text here as statement execution may
+		 * cleanup memory context that stores the list.
 		 */
-		stashed = pgsm_find_query_stats(queryId);
-		if (stashed != NULL)
+		parsed = pgsm_find_parsed_stmt(queryId);
+		if (parsed != NULL)
 		{
-			stats = *stashed;
-			stats.query = pstrdup(stashed->query);
-			pgsm_delete_query_stats(queryId);
+			pgsm_query_id = parsed->pgsm_query_id;
+			query = pstrdup(parsed->query);
+			if (parsed->comments)
+				comments = pstrdup(parsed->comments);
 		}
 		else
 		{
 			const char *query_text = CleanQuerytext(queryString, &location,
 													&query_len);
 
-			pgsm_fill_query_stats(&stats, queryId, 0,
-								  get_pgsm_query_id_hash(query_text, query_len),
-								  pnstrdup(query_text, query_len),	/* null terminated */
-								  cmd_type);
+			pgsm_query_id = get_pgsm_query_id_hash(query_text, query_len);
+			query = pnstrdup(query_text, query_len);	/* null terminated */
 		}
+
+		pgsm_fill_query_stats(&stats, queryId, pgsm_query_id, query, comments, cmd_type);
 
 		getrusage(RUSAGE_SELF, &rusage_start);
 		bufusage_start = pgBufferUsage;
 		walusage_start = pgWalUsage;
 		INSTR_TIME_SET_CURRENT(start);
+
 		nesting_level++;
 
 		PG_TRY();
@@ -1263,6 +1258,7 @@ pgsm_ProcessUtility(PlannedStmt *pstmt, const char *queryString,
 		BufferUsageAccumDiff(&bufusage, &pgBufferUsage, &bufusage_start);
 
 		pgsm_update_query_stats(&stats,
+								0,	/* plancalls */
 								0,	/* plan_total_time */
 								INSTR_TIME_GET_MILLISEC(duration),	/* exec_total_time */
 								rows,	/* rows */
@@ -1276,6 +1272,8 @@ pgsm_ProcessUtility(PlannedStmt *pstmt, const char *queryString,
 		pgsm_store(&stats, NULL, NULL);
 
 		pfree(stats.query);
+		if (stats.comments)
+			pfree(stats.comments);
 	}
 	else
 	{
@@ -1388,6 +1386,7 @@ pg_get_client_addr(void)
 
 static void
 pgsm_update_query_stats(pgsmQueryStats *stats,
+						int64 plancalls,
 						double plan_total_time,
 						double exec_total_time,
 						uint64 rows,
@@ -1402,6 +1401,7 @@ pgsm_update_query_stats(pgsmQueryStats *stats,
 	 * Only update the totals here, min/max/mean will be computed in
 	 * pgsm_merge_stats.
 	 */
+	stats->plancalls += plancalls;
 	stats->plan_total_time += plan_total_time;
 	stats->exec_total_time += exec_total_time;
 
@@ -1597,9 +1597,10 @@ pgsm_store_error(const char *query, const ErrorData *edata)
 
 	pgsm_fill_query_stats(&stats,
 						  pgsm_hash_string(query, len),
-						  0,
 						  get_pgsm_query_id_hash(query, len),
-						  query, CMD_UNKNOWN);
+						  query,
+						  NULL, /* comments */
+						  CMD_UNKNOWN);
 
 	error.elevel = edata->elevel;
 	strlcpy(error.message, edata->message, ERROR_MESSAGE_LEN);
@@ -1611,8 +1612,8 @@ pgsm_store_error(const char *query, const ErrorData *edata)
 /*
  * Return pgsm local memory context.
  *
- * This context is used to store intermediate query statistics before it will be added
- * to the buckets in shared memory.
+ * This context is used to store statements that are parsed or planned, but
+ * not executed yet.
  */
 static MemoryContext
 pgsm_memory_context(void)
@@ -1634,39 +1635,174 @@ pgsm_memory_context(void)
 												  ALLOCSET_START_SMALL_SIZES);
 		MemoryContextRegisterResetCallback(PgsmMemoryContext,
 										   &mem_cxt_reset_callback);
-		lentries = NIL;
+		parsed_stmts = NIL;
+		planned_stmts = NIL;
 	}
 
 	return PgsmMemoryContext;
 }
 
 /*
- * Function to add a new pgsmQueryStats structure to the backend-local list.
+ * Add a new analyzed statement to the backend-local list.
  */
-static pgsmQueryStats *
-pgsm_add_query_stats(int64 queryid, int64 planid, int64 pgsm_query_id, const char *query_text, int query_len, CmdType cmd_type)
+static pgsmParsedStmt *
+pgsm_add_parsed_stmt(int64 queryid, int64 pgsm_query_id, const char *query_text, int query_len)
 {
-	pgsmQueryStats *stats;
+	pgsmParsedStmt *parsed;
 	MemoryContext oldctx;
 
-	/* Create the stats and own the query text in the pgsm memory context */
-	oldctx = MemoryContextSwitchTo(pgsm_memory_context());
-	stats = palloc0_object(pgsmQueryStats);
+	/*
+	 * Records live till the end of the transaction, so keep long transactions
+	 * in check: make room by dropping the oldest record.
+	 */
+	if (list_length(parsed_stmts) >= PGSM_PARSED_STMTS_MAX)
+	{
+		parsed = linitial(parsed_stmts);
+		parsed_stmts = list_delete_first(parsed_stmts);
+		pfree(parsed->query);
+		if (parsed->comments)
+			pfree(parsed->comments);
+		pfree(parsed);
+	}
 
-	pgsm_fill_query_stats(stats, queryid, planid, pgsm_query_id,
-						  pnstrdup(query_text, query_len),	/* null terminated */
-						  cmd_type);
-	lentries = lappend(lentries, stats);
+	/* Create the statement in the pgsm memory context */
+	oldctx = MemoryContextSwitchTo(pgsm_memory_context());
+	parsed = palloc0_object(pgsmParsedStmt);
+	parsed->queryid = queryid;
+	parsed->pgsm_query_id = pgsm_query_id;
+	pgsm_set_parsed_stmt_text(parsed, query_text, query_len);
+	parsed_stmts = lappend(parsed_stmts, parsed);
 	MemoryContextSwitchTo(oldctx);
 
-	return stats;
+	return parsed;
+}
+
+/*
+ * Replace the query text and pgsm_query_id of an analyzed statement.
+ */
+static void
+pgsm_update_parsed_stmt(pgsmParsedStmt *parsed, int64 pgsm_query_id, const char *query_text, int query_len)
+{
+	pgsm_set_parsed_stmt_text(parsed, query_text, query_len);
+	parsed->pgsm_query_id = pgsm_query_id;
+}
+
+/*
+ * Set the query text of an analyzed statement, replacing the previous one.
+ *
+ * Records live till the end of the transaction, so we keep only the part of
+ * the text that can be stored: no more than pgsm_query_max_len bytes.  Comments
+ * can be anywhere in the text, so they are extracted here if the text has to
+ * be clipped.
+ */
+static void
+pgsm_set_parsed_stmt_text(pgsmParsedStmt *parsed, const char *query_text, int query_len)
+{
+	MemoryContext cxt = pgsm_memory_context();
+	char	   *query;
+	char	   *comments = NULL;
+
+	if (query_len > pgsm_query_max_len)
+	{
+		if (pgsm_extract_comments)
+		{
+			char		buf[COMMENTS_LEN];
+
+			extract_query_comments(query_text, query_len, buf, sizeof(buf));
+			if (buf[0])
+				comments = MemoryContextStrdup(cxt, buf);
+		}
+
+		query_len = pg_mbcliplen(query_text, query_len, pgsm_query_max_len);
+	}
+
+	/* Own the query text in the pgsm memory context */
+	query = MemoryContextAlloc(cxt, query_len + 1);
+	memcpy(query, query_text, query_len);
+	query[query_len] = '\0';
+
+	if (parsed->query)
+		pfree(parsed->query);
+	if (parsed->comments)
+		pfree(parsed->comments);
+
+	parsed->query = query;
+	parsed->comments = comments;
+}
+
+/*
+ * Find an analyzed statement by query id.
+ * Returns NULL if not found.
+ */
+static pgsmParsedStmt *
+pgsm_find_parsed_stmt(int64 queryid)
+{
+	pgsmParsedStmt *parsed;
+	ListCell   *lc;
+
+	if (parsed_stmts == NIL)
+		return NULL;
+
+	/* First bet is on the last item */
+	parsed = (pgsmParsedStmt *) llast(parsed_stmts);
+	if (parsed->queryid == queryid)
+		return parsed;
+
+	foreach(lc, parsed_stmts)
+	{
+		parsed = lfirst(lc);
+		if (parsed->queryid == queryid)
+			return parsed;
+	}
+
+	return NULL;
+}
+
+/*
+ * Add planning counters of a statement to the backend-local list.
+ */
+static pgsmPlannedStmt *
+pgsm_add_planned_stmt(int64 queryid)
+{
+	pgsmPlannedStmt *planned;
+	MemoryContext oldctx;
+
+	oldctx = MemoryContextSwitchTo(pgsm_memory_context());
+	planned = palloc0_object(pgsmPlannedStmt);
+	planned->queryid = queryid;
+	planned->subxid = IsTransactionState() ? GetCurrentSubTransactionId()
+		: InvalidSubTransactionId;
+	planned_stmts = lappend(planned_stmts, planned);
+	MemoryContextSwitchTo(oldctx);
+
+	return planned;
+}
+
+/*
+ * Find planning counters of a statement by query id.
+ * Returns NULL if not found.
+ */
+static pgsmPlannedStmt *
+pgsm_find_planned_stmt(int64 queryid)
+{
+	ListCell   *lc;
+
+	foreach(lc, planned_stmts)
+	{
+		pgsmPlannedStmt *planned = lfirst(lc);
+
+		if (planned->queryid == queryid)
+			return planned;
+	}
+
+	return NULL;
 }
 
 /*
  * Populate non-counter fields of a pgsmQueryStats.
  */
 static void
-pgsm_fill_query_stats(pgsmQueryStats *stats, int64 queryid, int64 planid, int64 pgsm_query_id, const char *query_text, CmdType cmd_type)
+pgsm_fill_query_stats(pgsmQueryStats *stats, int64 queryid, int64 pgsm_query_id, const char *query_text, const char *comments, CmdType cmd_type)
 {
 	int			sec_ctx;
 
@@ -1695,12 +1831,9 @@ pgsm_fill_query_stats(pgsmQueryStats *stats, int64 queryid, int64 planid, int64 
 		}
 	}
 
-	stats->subxid = IsTransactionState() ? GetCurrentSubTransactionId()
-		: InvalidSubTransactionId;
-
 	stats->key.appid = pgsm_hash_string(stats->appname, strlen(stats->appname));
 	stats->key.ip = client_ip;
-	stats->key.planid = planid;
+	stats->key.planid = 0;
 	stats->key.dbid = MyDatabaseId;
 	stats->key.queryid = queryid;
 	stats->key.parentid = 0;
@@ -1708,75 +1841,13 @@ pgsm_fill_query_stats(pgsmQueryStats *stats, int64 queryid, int64 planid, int64 
 	stats->pgsm_query_id = pgsm_query_id;
 	stats->cmd_type = cmd_type;
 	stats->query = unconstify(char *, query_text);
+	stats->comments = unconstify(char *, comments);
 
 #if PG_VERSION_NUM >= 170000
 	stats->key.toplevel = (nesting_level == 0);
 #else
 	stats->key.toplevel = (nesting_level + plan_nested_level == 0);
 #endif
-}
-
-/*
- * Function to delete a pgsmQueryStats structure from the local list.
- */
-static void
-pgsm_delete_query_stats(int64 queryid)
-{
-	pgsmQueryStats *stats;
-	ListCell   *lc;
-
-	if (lentries == NIL)
-		return;
-
-	/* Look at end of list first */
-	stats = (pgsmQueryStats *) llast(lentries);
-	if (stats->key.queryid == queryid)
-	{
-		lentries = list_delete_last(lentries);
-		pfree(stats->query);
-		pfree(stats);
-		return;
-	}
-
-	foreach(lc, lentries)
-	{
-		stats = lfirst(lc);
-		if (stats->key.queryid == queryid)
-		{
-			lentries = list_delete_cell(lentries, lc);
-			pfree(stats->query);
-			pfree(stats);
-			return;
-		}
-	}
-}
-
-/*
- * Find query stats by query id.
- * Returns NULL if not found.
- */
-static pgsmQueryStats *
-pgsm_find_query_stats(int64 queryid)
-{
-	pgsmQueryStats *stats;
-	ListCell   *lc;
-
-	if (lentries == NIL)
-		return NULL;
-
-	/* First bet is on the last item */
-	stats = (pgsmQueryStats *) llast(lentries);
-	if (stats->key.queryid == queryid)
-		return stats;
-
-	foreach(lc, lentries)
-	{
-		stats = lfirst(lc);
-		if (stats->key.queryid == queryid)
-			return stats;
-	}
-
-	return NULL;
 }
 
 /*
@@ -1788,17 +1859,67 @@ pgsm_create_query_exec(QueryDesc *queryDesc)
 	MemoryContext cxt = queryDesc->estate->es_query_cxt;
 	MemoryContextCallback *cb;
 	pgsmQueryExec *query_exec;
+	pgsmParsedStmt *parsed;
+	pgsmPlannedStmt *planned;
+	char	   *query_text;
+	char	   *comments = NULL;
+	int64		pgsm_query_id;
 
 	/* Allocate memory for callback first */
 	cb = MemoryContextAlloc(cxt, sizeof(MemoryContextCallback));
 
+	/*
+	 * Prefer the query text and pgsm_query_id of the analyzed statement: they
+	 * may be normalized and cover only this statement, while the source text
+	 * can hold a whole multi-statement string.
+	 */
+	parsed = pgsm_find_parsed_stmt(queryDesc->plannedstmt->queryId);
+	if (parsed != NULL)
+	{
+		query_text = MemoryContextStrdup(cxt, parsed->query);
+		if (parsed->comments)
+			comments = MemoryContextStrdup(cxt, parsed->comments);
+		pgsm_query_id = parsed->pgsm_query_id;
+	}
+	else
+	{
+		query_text = MemoryContextStrdup(cxt, queryDesc->sourceText);
+		pgsm_query_id = get_pgsm_query_id_hash(query_text, strlen(query_text));
+	}
+
 	query_exec = hash_search(query_exec_hash, &queryDesc, HASH_ENTER, NULL);
-	memset(&query_exec->sysinfo, 0, sizeof(SysInfo));
 
 	/* Cleanup entry once associated execution context goes away */
 	cb->func = pgsm_query_exec_cleanup_callback;
 	cb->arg = queryDesc;
 	MemoryContextRegisterResetCallback(cxt, cb);
+
+	memset(&query_exec->stats, 0, sizeof(pgsmQueryStats));
+	pgsm_fill_query_stats(&query_exec->stats,
+						  queryDesc->plannedstmt->queryId,
+						  pgsm_query_id,
+						  query_text,
+						  comments,
+						  queryDesc->operation);
+
+	/* Claim the planning counters: first execution takes them */
+	planned = pgsm_find_planned_stmt(queryDesc->plannedstmt->queryId);
+	if (planned != NULL)
+	{
+		pgsm_update_query_stats(&query_exec->stats,
+								planned->plancalls, /* plancalls */
+								planned->plan_total_time,	/* plan_total_time */
+								0,	/* exec_total_time */
+								0,	/* rows */
+								&planned->bufusage, /* bufusage */
+								&planned->walusage, /* walusage */
+								NULL,	/* jitusage */
+								0,	/* parallel_workers_to_launch */
+								0,	/* parallel_workers_launched */
+								0); /* plan_origin */
+		planned_stmts = list_delete_ptr(planned_stmts, planned);
+		pfree(planned);
+	}
 }
 
 /*
@@ -1838,12 +1959,13 @@ static void
 pgsm_cleanup_callback(void *arg)
 {
 	PgsmMemoryContext = NULL;
-	lentries = NIL;
+	parsed_stmts = NIL;
+	planned_stmts = NIL;
 }
 
 /*
- * On subtransaction abort, discard any in-flight local stats that belong to the
- * aborting subtransaction.
+ * On subtransaction abort, discard the planning counters that belong to the
+ * aborting subtransaction: the executions they were collected for are gone.
  */
 static void
 pgsm_subxact_callback(SubXactEvent event, SubTransactionId mySubid,
@@ -1854,19 +1976,18 @@ pgsm_subxact_callback(SubXactEvent event, SubTransactionId mySubid,
 	if (event != SUBXACT_EVENT_ABORT_SUB)
 		return;
 
-	foreach(lc, lentries)
+	foreach(lc, planned_stmts)
 	{
-		pgsmQueryStats *stats = lfirst(lc);
+		pgsmPlannedStmt *planned = lfirst(lc);
 
 		/*
 		 * Prune entries stamped by the aborting subxact. Using >= is
 		 * defensive (cleanup everything that is not yet pruned)
 		 */
-		if (stats->subxid >= mySubid)
+		if (planned->subxid >= mySubid)
 		{
-			lentries = foreach_delete_current(lentries, lc);
-			pfree(stats->query);
-			pfree(stats);
+			planned_stmts = foreach_delete_current(planned_stmts, lc);
+			pfree(planned);
 		}
 	}
 }
@@ -1883,8 +2004,8 @@ pgsm_store(const pgsmQueryStats *stats, const PlanInfo *plan_info,
 	bool		found;
 	pgsmHashKey key = stats->key;
 	char	   *query = stats->query;
-	char		comments[COMMENTS_LEN];
 	const char *parent_query = NULL;
+	char		comments[COMMENTS_LEN];
 	dsa_pointer parent_query_pointer = InvalidDsaPointer;
 	dsa_area   *query_dsa_area = NULL;
 
@@ -1906,7 +2027,12 @@ pgsm_store(const pgsmQueryStats *stats, const PlanInfo *plan_info,
 	/* Let's do all the leg work here before we acquire any locks */
 
 	if (pgsm_extract_comments)
-		extract_query_comments(query, comments, sizeof(comments));
+	{
+		if (stats->comments)
+			strlcpy(comments, stats->comments, sizeof(comments));
+		else
+			extract_query_comments(query, strlen(query), comments, sizeof(comments));
+	}
 
 	/* Update parent id if needed */
 	if (pgsm_track == PGSM_TRACK_ALL && running_stmt != NULL &&
@@ -3390,15 +3516,16 @@ append_comment_char(char *comments, size_t buf_len, size_t *idx, char c)
 }
 
 static void
-extract_query_comments(const char *query, char *comments, size_t buf_len)
+extract_query_comments(const char *query, int query_len, char *comments, size_t buf_len)
 {
+	const char *end = query + query_len;
 	size_t		curr_len = 0;
 
 	Assert(query != NULL);
 
-	for (const char *q_iter = query; *q_iter;)
+	for (const char *q_iter = query; q_iter < end;)
 	{
-		if (*q_iter == '/' && *(q_iter + 1) == '*')
+		if (*q_iter == '/' && q_iter + 1 < end && *(q_iter + 1) == '*')
 		{
 			/* Add separator between comments */
 			if (curr_len > 0)
@@ -3414,9 +3541,9 @@ extract_query_comments(const char *query, char *comments, size_t buf_len)
 			if (!append_comment_char(comments, buf_len, &curr_len, *(q_iter++)))
 				goto terminate;
 
-			while (*q_iter)
+			while (q_iter < end)
 			{
-				if (*q_iter == '*' && *(q_iter + 1) == '/')
+				if (*q_iter == '*' && q_iter + 1 < end && *(q_iter + 1) == '/')
 				{
 					if (!append_comment_char(comments, buf_len, &curr_len, *(q_iter++)))
 						goto terminate;
