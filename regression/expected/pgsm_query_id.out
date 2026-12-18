@@ -117,6 +117,47 @@ DROP TABLE t1;
 DROP TABLE t3;
 DROP FUNCTION add;
 \c contrib_regression
+-- All executions of a statement in a transaction report the same query text
+-- and pgsm_query_id
+CREATE TABLE same_txn_test (a int);
+SELECT pg_stat_monitor_reset();
+ pg_stat_monitor_reset 
+-----------------------
+ 
+(1 row)
+
+BEGIN;
+PREPARE same_txn_stmt AS SELECT count(*) FROM same_txn_test WHERE a = 1;
+EXECUTE same_txn_stmt;
+ count 
+-------
+     0
+(1 row)
+
+SELECT pgsm_query_id AS first_pgsm_query_id FROM pg_stat_monitor
+    WHERE query LIKE 'PREPARE same_txn_stmt%' LIMIT 1 \gset
+SELECT pg_stat_monitor_reset();
+ pg_stat_monitor_reset 
+-----------------------
+ 
+(1 row)
+
+EXECUTE same_txn_stmt;
+ count 
+-------
+     0
+(1 row)
+
+COMMIT;
+SELECT DISTINCT query, pgsm_query_id = :first_pgsm_query_id AS same_pgsm_query_id
+    FROM pg_stat_monitor WHERE query LIKE 'PREPARE same_txn_stmt%';
+                                  query                                  | same_pgsm_query_id 
+-------------------------------------------------------------------------+--------------------
+ PREPARE same_txn_stmt AS SELECT count(*) FROM same_txn_test WHERE a = 1 | t
+(1 row)
+
+DEALLOCATE same_txn_stmt;
+DROP TABLE same_txn_test;
 DROP DATABASE db1;
 DROP DATABASE db2;
 DROP EXTENSION pg_stat_monitor;

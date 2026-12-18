@@ -19,6 +19,47 @@ SELECT query, comments FROM pg_stat_monitor ORDER BY query COLLATE "C";
  SELECT pg_stat_monitor_reset()                                           | 
 (2 rows)
 
+-- comments are extracted from the whole text of a query that is longer than
+-- pgsm_query_max_len
+SELECT pg_stat_monitor_reset();
+ pg_stat_monitor_reset 
+-----------------------
+ 
+(1 row)
+
+SELECT setting::int AS max_len FROM pg_settings WHERE name = 'pg_stat_monitor.pgsm_query_max_len' \gset
+SELECT format('SELECT length(%L) AS len /* late comment */', repeat('x', :max_len)) AS long_query \gset
+:long_query;
+ len  
+------
+ 2048
+(1 row)
+
+SELECT length(query) = :max_len AS query_truncated, comments
+FROM pg_stat_monitor WHERE query LIKE 'SELECT length(''x%';
+ query_truncated |      comments      
+-----------------+--------------------
+ t               | /* late comment */
+(1 row)
+
+-- and only the part of the text that can be stored is kept till the end of
+-- the transaction
+BEGIN;
+SELECT format('SELECT length(%L) AS len', repeat('x', 1000000)) AS huge_query \gset
+:huge_query;
+   len   
+---------
+ 1000000
+(1 row)
+
+SELECT total_bytes < 100000 AS local_store_bounded
+FROM pg_backend_memory_contexts WHERE name = 'pg_stat_monitor local store';
+ local_store_bounded 
+---------------------
+ t
+(1 row)
+
+COMMIT;
 SELECT pg_stat_monitor_reset();
  pg_stat_monitor_reset 
 -----------------------
