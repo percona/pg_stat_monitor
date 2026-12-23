@@ -1,0 +1,16 @@
+mkdocs
+mkdocs-macros-plugin
+mkdocs-exclude
+markdown-include
+mkdocs-material
+mkdocs-with-pdf
+mkdocs-git-revision-date-localized-plugin
+mkdocs-material-extensions
+mkdocs-bootstrap-tables-plugin
+mkdocs-section-index
+mkdocs-htmlproofer-plugin
+mkdocs-meta-descriptions-plugin
+mike
+mkdocs-git-committers-plugin-2
+mkdocs-llmstxt>=0.5.1,<0.6
+mkdocs-percona-llmstxt>=0.4.0,<0.5

@@ -1,9 +1,13 @@
 name: Sanitizers
 on:
   pull_request:
+    paths-ignore:
+      - documentation/**
   push:
     branches:
       - main
+    paths-ignore:
+      - documentation/**
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
