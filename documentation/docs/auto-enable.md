@@ -9,11 +9,11 @@ For either option, your user must have the superuser privileges; the instruction
 
 === "Modify `template1` database"
 
-    1. Log in as the `postgres` user    
+    1. Log in as the `postgres` user
 
         ```{.bash data-prompt="$"}
         $ sudo su postgres
-        ``` 
+        ```
 
     2. Create the extension for the `template1` database
 
@@ -25,15 +25,14 @@ For either option, your user must have the superuser privileges; the instruction
 
         ```{.bash data-prompt="$"}
         $ createdb -T my_template dbtest
-        ```    
+        ```
 
-    4. Check that `pg_stat_monitor` is accessible from the database    
+    4. Check that `pg_stat_monitor` is accessible from the database
 
         ```{.bash data-prompt="$"}
         $ psql -d dbtest -c '\dx';
         ```
-        
-        Output:    
+        Output:
 
         ```{.text .no-copy}
               Name       | Version |   Schema   |
@@ -46,54 +45,53 @@ For either option, your user must have the superuser privileges; the instruction
         (2 rows)
         ```
 
+=== "Create a new template database"
 
-=== "Create a new template database"    
-
-    1. Log in as the `postgres` user    
+    1. Log in as the `postgres` user
 
         ```{.bash data-prompt="$"}
         $ sudo su postgres
-        ```    
+        ```
 
-    2. Create a database to serve as the template.    
+    2. Create a database to serve as the template.
 
         ```{.bash data-prompt="$"}
         $ createdb my_template
-        ```    
+        ```
 
-    3. Connect to this database and create the `pg_stat_monitor` extension    
+    3. Connect to this database and create the `pg_stat_monitor` extension
 
         ```{.bash data-prompt="$"}
         $ psql -d my_template -c 'create extension pg_stat_monitor;'
-        ```     
+        ```
 
-    4. Set the database as the template database.     
+    4. Set the database as the template database.
 
-        * Connect to the database:    
+        * Connect to the database:
 
            ```{.bash data-prompt="$"}
            $ psql -d my_template
            ```
-        
-        * Update the database    
+
+        * Update the database
 
            ```sql
            UPDATE pg_database SET datistemplate=true where datname='my_template';
-           ```    
+           ```
 
-    5. Create a database using the new template    
+    5. Create a database using the new template
 
         ```{.bash data-prompt="$"}
         $ createdb -T my_template dbtest
-        ```    
+        ```
 
-    6. Check that `pg_stat_monitor` is accessible from the database    
+    6. Check that `pg_stat_monitor` is accessible from the database
 
         ```{.bash data-prompt="$"}
         $ psql -d dbtest -c '\dx';
         ```
-        
-        Output:    
+
+        Output:
 
         ```{.text .no-copy}
               Name       | Version |   Schema   |

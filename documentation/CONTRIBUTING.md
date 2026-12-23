@@ -27,14 +27,14 @@ To contribute to the documentation, basic familiarity with the following tools i
 - [MkDocs] documentation generator. We use it to convert source .md files to html and PDF documents.
 - [git] and [GitHub]
 
-`pg_stat_monitor` documentation is written in Markdown language, so you can [edit it online via GitHub](#edit-documentation-online-vi-github). If you wish to have more control over the doc process, jump to how to [edit documentation locally](#edit-documentation-locally). 
+`pg_stat_monitor` documentation is written in Markdown language, so you can [edit it online via GitHub](#edit-documentation-online-vi-github). If you wish to have more control over the doc process, jump to how to [edit documentation locally](#edit-documentation-locally).
 
 The doc files are located in the `docs` directory.
 
 ### Edit documentation online via GitHub
 
 1. Click the **Edit this page** icon next to the page title. The source `.md` file of the page opens in GitHub editor in your browser. If you haven’t worked with the repository before, GitHub creates a [fork](https://docs.github.com/en/github/getting-started-with-github/fork-a-repo) of it for you.
-2. Edit the page. You can check your changes on the **Preview** tab. 
+2. Edit the page. You can check your changes on the **Preview** tab.
 3. Commit your changes.
     * In the _Commit changes_ section, describe your changes.
     * Select the **Create a new branch for this commit** and start a pull request option
@@ -103,14 +103,14 @@ pip install -r requirements-doc.txt
 4. While in the root directory of the documentation project, run the following command to build the documentation:
 
 ```sh
-mkdocs build 
+mkdocs build
 ```
 
 5. Go to the ``site`` directory and open the ``index.html`` file in your web browser to see the documentation.
 6. To automatically rebuild the documentation and reload the browser as you make changes, run the following command:
 
 ```sh
-mkdocs serve 
+mkdocs serve
 ```
 
 7. To build the PDF documentation, do the following:

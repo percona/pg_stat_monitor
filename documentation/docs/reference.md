@@ -6,7 +6,7 @@
 \d pg_stat_monitor;
 ```
 
-Some column names differ depending on the PostgreSQL version. 
+Some column names differ depending on the PostgreSQL version.
 
 ## PostgreSQL 19
 
@@ -52,7 +52,7 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 19. Comp
      | max_exec_time           | double precision           | The maximum time (in ms) it took to execute a query
      | mean_exec_time          | double precision           | The mean (average) time (in ms) it took to execute a query
      | stddev_exec_time        | double precision           | The standard deviation of time (in ms) spent on executing a query
-     | rows                    | bigint                     | The number of rows affected by database operations. Specifically, this is the number of records retrieved by a `SELECT` operation, added by an `INSERT` operation, modified by an `UPDATE` operation or removed by a `DELETE` operation 
+     | rows                    | bigint                     | The number of rows affected by database operations. Specifically, this is the number of records retrieved by a `SELECT` operation, added by an `INSERT` operation, modified by an `UPDATE` operation or removed by a `DELETE` operation
      | shared_blks_hit    | bigint                     | Shows the total number of shared memory blocks returned from the cache
      | shared_blks_read   | bigint                     | Shows the total number of shared blocks returned not from the cache
      | shared_blks_dirtied | bigint                     | Shows the number of shared memory blocks "dirtied" by the query execution (i.e. a query modified at least one tuple in a block and this block must be written to a drive)
@@ -67,7 +67,7 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 19. Comp
      | shared_blk_write_time     | double precision            | Total time the statement spent writing shared blocks, in milliseconds
      | local_blk_read_time       | double precision  | Total time the statement spent on reading local blocks, in milliseconds
      | local_blk_write_time      | double precision  | Total time the statement spent on writing local blocks, in milliseconds
-     | temp_blk_read_time | double precision            | Total number of temp blocks read by the statement 
+     | temp_blk_read_time | double precision            | Total number of temp blocks read by the statement
      | temp_blk_write_time| double precision            | Total number of temp blocks written by the statement
      | resp_calls         | text[]                      | Call histogram
      | cpu_user_time      | double precision            | The time (in ms) the CPU spent on running the query
@@ -81,10 +81,10 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 19. Comp
      | jit_inlining_count   | bigint               | The number of times functions have been inlined
      | jit_inlining_time    | double precision     | Total time spent by the statement on inlining functions, in milliseconds
      | jit_optimization_count| bigint              | Number of times the statement has been optimized
-     | jit_optimization_time| double precision     | Total time spent by the statement on optimizing, in milliseconds 
+     | jit_optimization_time| double precision     | Total time spent by the statement on optimizing, in milliseconds
      | jit_emission_count   | bigint               | Number of times code has been emitted
      | jit_emission_time    | double precision     | Total time spent by the statement on emitting code, in milliseconds
-     | jit_deform_count     | bigint               | Total number of tuple deform functions JIT-compiled by the statement | 
+     | jit_deform_count     | bigint               | Total number of tuple deform functions JIT-compiled by the statement |
      | jit_deform_time      | double precision     | Total time spent by the statement on JIT-compiling tuple deform functions, in milliseconds |
      | parallel_workers_to_launch | bigint          | Number of parallel workers planned to be launched |
      | parallel_workers_launched  | bigint          | Number of parallel workers actually launched |
@@ -92,7 +92,6 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 19. Comp
      | custom_plan_calls    | bigint               | Number of times the statement was executed using a custom plan |
      | stats_since         | timestamp with time zone| Time at which statistics gathering started for this statement|
      | minmax_stats_since  | timestamp with time zone| Time at which min/max statistics gathering started for this statement (fields min_plan_time, max_plan_time, min_exec_time and max_exec_time). Please note that unlike  `pg_stat_statements`, `pg_stat_monitor` doesn't have an option to reset min/max counters, so `minmax_stats_since` always equals to `stats_since` |
-     
 
 ## PostgreSQL 18
 
@@ -138,7 +137,7 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 18.
      | max_exec_time           | double precision           | The maximum time (in ms) it took to execute a query
      | mean_exec_time          | double precision           | The mean (average) time (in ms) it took to execute a query
      | stddev_exec_time        | double precision           | The standard deviation of time (in ms) spent on executing a query
-     | rows                    | bigint                     | The number of rows affected by database operations. Specifically, this is the number of records retrieved by a `SELECT` operation, added by an `INSERT` operation, modified by an `UPDATE` operation or removed by a `DELETE` operation 
+     | rows                    | bigint                     | The number of rows affected by database operations. Specifically, this is the number of records retrieved by a `SELECT` operation, added by an `INSERT` operation, modified by an `UPDATE` operation or removed by a `DELETE` operation
      | shared_blks_hit    | bigint                     | Shows the total number of shared memory blocks returned from the cache
      | shared_blks_read   | bigint                     | Shows the total number of shared blocks returned not from the cache
      | shared_blks_dirtied | bigint                     | Shows the number of shared memory blocks "dirtied" by the query execution (i.e. a query modified at least one tuple in a block and this block must be written to a drive)
@@ -153,7 +152,7 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 18.
      | shared_blk_write_time     | double precision            | Total time the statement spent writing shared blocks, in milliseconds
      | local_blk_read_time       | double precision  | Total time the statement spent on reading local blocks, in milliseconds
      | local_blk_write_time      | double precision  | Total time the statement spent on writing local blocks, in milliseconds
-     | temp_blk_read_time | double precision            | Total number of temp blocks read by the statement 
+     | temp_blk_read_time | double precision            | Total number of temp blocks read by the statement
      | temp_blk_write_time| double precision            | Total number of temp blocks written by the statement
      | resp_calls         | text[]                      | Call histogram
      | cpu_user_time      | double precision            | The time (in ms) the CPU spent on running the query
@@ -167,16 +166,15 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 18.
      | jit_inlining_count   | bigint               | The number of times functions have been inlined
      | jit_inlining_time    | double precision     | Total time spent by the statement on inlining functions, in milliseconds
      | jit_optimization_count| bigint              | Number of times the statement has been optimized
-     | jit_optimization_time| double precision     | Total time spent by the statement on optimizing, in milliseconds 
+     | jit_optimization_time| double precision     | Total time spent by the statement on optimizing, in milliseconds
      | jit_emission_count   | bigint               | Number of times code has been emitted
      | jit_emission_time    | double precision     | Total time spent by the statement on emitting code, in milliseconds
-     | jit_deform_count     | bigint               | Total number of tuple deform functions JIT-compiled by the statement | 
+     | jit_deform_count     | bigint               | Total number of tuple deform functions JIT-compiled by the statement |
      | jit_deform_time      | double precision     | Total time spent by the statement on JIT-compiling tuple deform functions, in milliseconds |
      | parallel_workers_to_launch | bigint          | Number of parallel workers planned to be launched |
      | parallel_workers_launched  | bigint          | Number of parallel workers actually launched |
      | stats_since         | timestamp with time zone| Time at which statistics gathering started for this statement|
      | minmax_stats_since  | timestamp with time zone| Time at which min/max statistics gathering started for this statement (fields min_plan_time, max_plan_time, min_exec_time and max_exec_time). Please note that unlike  `pg_stat_statements`, `pg_stat_monitor` doesn't have an option to reset min/max counters, so `minmax_stats_since` always equals to `stats_since` |
-     
 
 ## PostgreSQL 17
 
@@ -220,7 +218,7 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 18.
      | max_exec_time           | double precision           | The maximum time (in ms) it took to execute a query
      | mean_exec_time          | double precision           | The mean (average) time (in ms) it took to execute a query
      | stddev_exec_time        | double precision           | The standard deviation of time (in ms) spent on executing a query
-     | rows                    | bigint                     | The number of rows affected by database operations. Specifically, this is the number of records retrieved by a `SELECT` operation, added by an `INSERT` operation, modified by an `UPDATE` operation or removed by a `DELETE` operation 
+     | rows                    | bigint                     | The number of rows affected by database operations. Specifically, this is the number of records retrieved by a `SELECT` operation, added by an `INSERT` operation, modified by an `UPDATE` operation or removed by a `DELETE` operation
      | shared_blks_hit    | bigint                     | Shows the total number of shared memory blocks returned from the cache
      | shared_blks_read   | bigint                     | Shows the total number of shared blocks returned not from the cache
      | shared_blks_dirtied | bigint                     | Shows the number of shared memory blocks "dirtied" by the query execution (i.e. a query modified at least one tuple in a block and this block must be written to a drive)
@@ -235,7 +233,7 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 18.
      | shared_blk_write_time     | double precision            | Total time the statement spent writing shared blocks, in milliseconds
      | local_blk_read_time       | double precision  | Total time the statement spent on reading local blocks, in milliseconds
      | local_blk_write_time      | double precision  | Total time the statement spent on writing local blocks, in milliseconds
-     | temp_blk_read_time | double precision            | Total number of temp blocks read by the statement 
+     | temp_blk_read_time | double precision            | Total number of temp blocks read by the statement
      | temp_blk_write_time| double precision            | Total number of temp blocks written by the statement
      | resp_calls         | text[]                      | Call histogram
      | cpu_user_time      | double precision            | The time (in ms) the CPU spent on running the query
@@ -248,14 +246,13 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 18.
      | jit_inlining_count   | bigint               | The number of times functions have been inlined
      | jit_inlining_time    | double precision     | Total time spent by the statement on inlining functions, in milliseconds
      | jit_optimization_count| bigint              | Number of times the statement has been optimized
-     | jit_optimization_time| double precision     | Total time spent by the statement on optimizing, in milliseconds 
+     | jit_optimization_time| double precision     | Total time spent by the statement on optimizing, in milliseconds
      | jit_emission_count   | bigint               | Number of times code has been emitted
      | jit_emission_time    | double precision     | Total time spent by the statement on emitting code, in milliseconds
-     | jit_deform_count     | bigint               | Total number of tuple deform functions JIT-compiled by the statement | 
+     | jit_deform_count     | bigint               | Total number of tuple deform functions JIT-compiled by the statement |
      | jit_deform_time      | double precision     | Total time spent by the statement on JIT-compiling tuple deform functions, in milliseconds |
      | stats_since         | timestamp with time zone| Time at which statistics gathering started for this statement|
      | minmax_stats_since  | timestamp with time zone| Time at which min/max statistics gathering started for this statement (fields min_plan_time, max_plan_time, min_exec_time and max_exec_time). Please note that unlike  `pg_stat_statements`, `pg_stat_monitor` doesn't have an option to reset min/max counters, so `minmax_stats_since` always equals to `stats_since` |
-     
 
 ## PostgreSQL 16
 
@@ -299,7 +296,7 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 18.
      | max_exec_time           | double precision           | The maximum time (in ms) it took to execute a query
      | mean_exec_time          | double precision           | The mean (average) time (in ms) it took to execute a query
      | stddev_exec_time        | double precision           | The standard deviation of time (in ms) spent on executing a query
-     | rows                    | bigint                     | The number of rows affected by database operations. Specifically, this is the number of records retrieved by a `SELECT` operation, added by an `INSERT` operation, modified by an `UPDATE` operation or removed by a `DELETE` operation 
+     | rows                    | bigint                     | The number of rows affected by database operations. Specifically, this is the number of records retrieved by a `SELECT` operation, added by an `INSERT` operation, modified by an `UPDATE` operation or removed by a `DELETE` operation
      | shared_blks_hit    | bigint                     | Shows the total number of shared memory blocks returned from the cache
      | shared_blks_read   | bigint                     | Shows the total number of shared blocks returned not from the cache
      | shared_blks_dirtied | bigint                     | Shows the number of shared memory blocks "dirtied" by the query execution (i.e. a query modified at least one tuple in a block and this block must be written to a drive)
@@ -325,7 +322,7 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 18.
      | jit_inlining_count   | bigint               | The number of times functions have been inlined
      | jit_inlining_time    | double precision     | Total time spent by the statement on inlining functions, in milliseconds
      | jit_optimization_count| bigint              | Number of times the statement has been optimized
-     | jit_optimization_time| double precision     | Total time spent by the statement on optimizing, in milliseconds 
+     | jit_optimization_time| double precision     | Total time spent by the statement on optimizing, in milliseconds
      | jit_emission_count   | bigint               | Number of times code has been emitted
      | jit_emission_time    | double precision     | Total time spent by the statement on emitting code, in milliseconds
 
@@ -371,7 +368,7 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 18.
      max_exec_time           | double precision           | The maximum time (in ms) it took to execute a query
      mean_exec_time          | double precision           | The mean (average) time (in ms) it took to execute a query
      stddev_exec_time        | double precision           | The standard deviation of time (in ms) spent on executing a query
-     rows                    | bigint                     | The number of rows affected by database operations. Specifically, this is the number of records retrieved by a `SELECT` operation, added by an `INSERT` operation, modified by an `UPDATE` operation or removed by a `DELETE` operation 
+     rows                    | bigint                     | The number of rows affected by database operations. Specifically, this is the number of records retrieved by a `SELECT` operation, added by an `INSERT` operation, modified by an `UPDATE` operation or removed by a `DELETE` operation
      shared_blks_hit    | bigint                     | Shows the total number of shared memory blocks returned from the cache
      shared_blks_read   | bigint                     | Shows the total number of shared blocks returned not from the cache
      shared_blks_dirtied | bigint                     | Shows the number of shared memory blocks "dirtied" by the query execution (i.e. a query modified at least one tuple in a block and this block must be written to a drive)
@@ -384,7 +381,7 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 18.
      temp_blks_written  | bigint                      | Total number of blocks of temporary files written to a drive
      blk_read_time      | double precision            | Total waiting time (in ms) for reading blocks
      blk_write_time     | double precision            | Total waiting time (in ms) for writing blocks to a drive
-     temp_blk_read_time | double precision            | Total number of temp blocks read by the statement 
+     temp_blk_read_time | double precision            | Total number of temp blocks read by the statement
      temp_blk_write_time| double precision            | Total number of temp blocks written by the statement
      resp_calls         | text[]                      | Call histogram
      cpu_user_time      | double precision            | The time (in ms) the CPU spent on running the query
@@ -397,17 +394,16 @@ The following table describes the `pg_stat_monitor` view for PostgreSQL 18.
      jit_inlining_count   | bigint               | The number of times functions have been inlined
      jit_inlining_time    | double precision     | Total time spent by the statement on inlining functions, in milliseconds
      jit_optimization_count| bigint              | Number of times the statement has been optimized
-     jit_optimization_time| double precision     | Total time spent by the statement on optimizing, in milliseconds 
+     jit_optimization_time| double precision     | Total time spent by the statement on optimizing, in milliseconds
      jit_emission_count   | bigint               | Number of times code has been emitted
      jit_emission_time    | double precision     | Total time spent by the statement on emitting code, in milliseconds
-
 
 ## PostgreSQL 14
 
 The following is the view for PostgreSQL 14
 
 ??? admonition "PostgreSQL 14"
-    
+
     | Column             |  Type                    | Description
     |--------------------|--------------------------|------------------
     | bucket             | bigint                   | Data collection unit. The number shows what bucket in a chain a record belongs to
@@ -433,13 +429,13 @@ The following is the view for PostgreSQL 14
     | elevel             | integer  | Shows the error level of a query (WARNING, ERROR, LOG)
     | sqlcode            | text     | SQL error code
     | message            | text     | The error message
-    | calls              | bigint   | The number of times a particular query was executed 
+    | calls              | bigint   | The number of times a particular query was executed
     | total_exec_time    | double precision | The total time (in ms) spent on executing a query
     | min_exec_time      | double precision | The minimum time (in ms) it took to execute a query
     | max_exec_time      | double precision | The maximum time (in ms) it took to execute a query
-    | mean_exec_time     | double precision | The mean (average) time (in ms) it took to execute a query 
+    | mean_exec_time     | double precision | The mean (average) time (in ms) it took to execute a query
     | stddev_exec_time   | double precision | The standard deviation of time (in ms) spent on executing a query
-    | rows                    | bigint                     | The number of rows affected by database operations. Specifically, this is the number of records retrieved by a `SELECT` operation, added by an `INSERT` operation, modified by an `UPDATE` operation or removed by a `DELETE` operation 
+    | rows                    | bigint                     | The number of rows affected by database operations. Specifically, this is the number of records retrieved by a `SELECT` operation, added by an `INSERT` operation, modified by an `UPDATE` operation or removed by a `DELETE` operation
     | shared_blks_hit    | bigint       | Shows the total number of shared memory blocks returned from the cache
     | shared_blks_read   | bigint       | Shows the total number of shared blocks returned not from the cache
     | shared_blks_dirtied | bigint      | Shows the number of shared memory blocks "dirtied" by the query execution (i.e. a query modified at least one tuple in a block and this block must be written to a drive)

@@ -100,8 +100,7 @@ The tests are run automatically with GitHub actions once you commit and push you
 
 ## Contributing to documentation
 
-`pg_stat_monitor` documentation is written in Markdown language, so you can 
-[edit it online via GitHub](#edit-documentation-online-via-github). Alternatively, you can include doc changes in your patch. The doc files are in the `docs` directory.
+`pg_stat_monitor` documentation is written in Markdown language, so you can [edit it online via GitHub](#edit-documentation-online-via-github). Alternatively, you can include doc changes in your patch. The doc files are in the `docs` directory.
 
 ### Edit documentation online via GitHub
 

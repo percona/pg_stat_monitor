@@ -51,8 +51,8 @@ Sets the maximum length of a query string (in bytes) that `pg_stat_monitor` will
 
 **Context**: postmaster
 
-Defines how many buckets `pg_stat_monitor` uses for collecting and aggregating information.  
-Each bucket stores query information for the duration defined by [`pg_stat_monitor.pgsm_bucket_time`](#pg_stat_monitorpgsm_bucket_time).  
+Defines how many buckets `pg_stat_monitor` uses for collecting and aggregating information.
+Each bucket stores query information for the duration defined by [`pg_stat_monitor.pgsm_bucket_time`](#pg_stat_monitorpgsm_bucket_time).
 
 **Example**:
 

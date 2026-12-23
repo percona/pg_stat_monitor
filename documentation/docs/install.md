@@ -38,7 +38,7 @@ Choose the installation source:
 
             ```{.bash data-prompt="$"}
             $ yum install percona-pg-stat-monitor15
-            ``` 
+            ```
 
 === "PostgreSQL PGDG yum repositories"
 
@@ -72,7 +72,6 @@ Choose the installation source:
     * pg_config
 
     You can download the source code of the latest release of `pg_stat_monitor` from [the releases page on GitHub :octicons-link-external-16:](https://github.com/Percona/pg_stat_monitor/releases) or using git:
-
 
     ```{.bash data-prompt="$"}
     $ git clone git://github.com/percona/pg_stat_monitor.git

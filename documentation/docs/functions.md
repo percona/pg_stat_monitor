@@ -42,5 +42,4 @@ The following **internal** functions are also visible to superusers. We don't re
  public         | pgsm_create_17_view      | FUNCTION     | integer
  public         | pgsm_create_18_view      | FUNCTION     | integer
  public         | pgsm_create_19_view      | FUNCTION     | integer
-
 ```

@@ -20,7 +20,7 @@ The following are the primary keys for `pg_stat_monitor`:
 *  `application_name`
 *  `toplevel`.
 
-A new row is created for each key in the `pg_stat_monitor` view. 
+A new row is created for each key in the `pg_stat_monitor` view.
 
 `pg_stat_monitor` inherits the metrics available in `pg_stat_statements`, plus provides additional ones. See the [`pg_stat_monitor` vs `pg_stat_statements` comparison](comparison.md) for details.
 
@@ -32,7 +32,7 @@ For security reasons, only superusers and roles with the privileges of the `pg_r
 
 ## pg_stat_monitor_settings view (dropped)
 
-Starting with version 2.0.0, the `pg_stat_monitor_settings` view is deprecated and removed. All `pg_stat_monitor` configuration parameters are now available though the `pg_settings` view using the following query: 
+Starting with version 2.0.0, the `pg_stat_monitor_settings` view is deprecated and removed. All `pg_stat_monitor` configuration parameters are now available though the `pg_settings` view using the following query:
 
 ```sql
 SELECT name, setting, unit, context, vartype, source, min_val, max_val, enumvals, boot_val, reset_val, pending_restart FROM pg_settings WHERE name LIKE '%pg_stat_monitor%';

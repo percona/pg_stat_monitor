@@ -16,7 +16,7 @@ To uninstall `pg_stat_monitor`, do the following:
 
 3. Remove `pg_stat_monitor` from the `shared_preload_libraries` configuration parameter:
 
-    ```sql 
+    ```sql
     ALTER SYSTEM SET shared_preload_libraries = '';
     ```
 
@@ -24,8 +24,7 @@ To uninstall `pg_stat_monitor`, do the following:
 
         If the `shared_preload_libraries` parameter includes other modules, specify them all for the `ALTER SYSTEM SET` command to keep using them.
 
-4. Restart the `postgresql` instance to apply the changes. The following command restarts PostgreSQL 15. Replace the version value with the one you are using. 
-
+4. Restart the `postgresql` instance to apply the changes. The following command restarts PostgreSQL 15. Replace the version value with the one you are using.
 
     * On Debian and Ubuntu:
 
@@ -34,7 +33,6 @@ To uninstall `pg_stat_monitor`, do the following:
     ```
 
     * On Red Hat Enterprise Linux and CentOS:
-
 
     ```{.bash data-prompt="$"}
     $ sudo systemctl restart postgresql-15
