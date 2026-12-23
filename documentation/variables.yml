@@ -1,0 +1,12 @@
+# Variables set for HTML output
+# See also mkdocs.yml plugins.with-pdf.cover_subtitle and output_path
+
+release: '2.4.1'
+date:
+  2_4_1: 2026-11-18
+  2_4_0: 2026-09-08
+  2_3_2: 2026-03-02
+  2_3_1: 2025-11-27
+  2_2_0: 2025-06-30
+  2_1_1: 2025-02-27
+  2_1_0: 2024-09-10
