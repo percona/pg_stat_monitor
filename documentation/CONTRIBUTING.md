@@ -50,14 +50,14 @@ If you want to work on your computer locally, follow these steps:
 2. Clone the repository on your machine:
 
 ```sh
-git clone git@github.com:<your_name>/pgsm-docs.git
-cd pgsm-docs
+git clone git@github.com:<your_name>/pg_stat_monitor.git
+cd pg_stat_monitor
 ```
 
 3. Add the upstream (Percona) repository as a remote:
 
 ```sh
-git remote add upstream git@github.com:percona/pgsm-docs.git
+git remote add upstream git@github.com:percona/pg_stat_monitor.git
 ```
 
 4. Pull the latest changes
@@ -97,6 +97,7 @@ To verify how your changes look, you can generate a static site locally:
 3. Install all the required dependencies:
 
 ```sh
+cd documentation
 pip install -r requirements-doc.txt
 ```
 

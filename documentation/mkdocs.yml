@@ -7,9 +7,9 @@ site_author: Percona LLC
 copyright: >
   <a href="https://www.percona.com/about">Percona LLC</a> and/or its affiliates © 2026
 
-repo_name: percona/pgsm-docs
-repo_url: https://github.com/percona/pgsm-docs
-edit_uri: edit/main/docs/
+repo_name: percona/pg_stat_monitor
+repo_url: https://github.com/percona/pg_stat_monitor
+edit_uri: edit/main/documentation/docs/
 
 use_directory_urls: false
 
@@ -117,7 +117,7 @@ plugins:
       enabled: !ENV [ENABLED_GIT_REVISION_DATE, True]
   - git-committers:
       enabled: !ENV [CI, false]
-      repository: percona/pgsm-docs
+      repository: percona/pg_stat_monitor
       branch: "main"
   - meta-descriptions:
       export_csv: false

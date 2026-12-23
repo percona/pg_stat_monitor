@@ -14,7 +14,7 @@ This repository contains the source files for [`pg_stat_monitor` documentation](
 
 ## Contributing
 
-We welcome all contributors. For how to contribute to documentation, read the [Contributing guide](https://github.com/percona/pgsm-docs/blob/main/CONTRIBUTING.md).
+We welcome all contributors. For how to contribute to documentation, read the [Contributing guide](https://github.com/percona/pg_stat_monitor/blob/main/documentation/CONTRIBUTING.md).
 
 ## Licensing
 

@@ -115,7 +115,7 @@ The tests are run automatically with GitHub actions once you commit and push you
 
 ## Contributing to documentation
 
-`pg_stat_monitor` documentation is maintained in the [documentation repository](https://github.com/percona/pgsm-docs). Please read the [Contributing guide](https://github.com/percona/pgsm-docs/blob/main/CONTRIBUTING.md) for guidelines how you can contribute to the docs.
+Please read the [docs contributing guide](https://github.com/percona/pg_stat_monitor/blob/main/documentation/CONTRIBUTING.md) for guidelines how you can contribute to the docs.
 
 ## After your pull request is merged
 
