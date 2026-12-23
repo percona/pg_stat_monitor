@@ -25,7 +25,7 @@
 {%- macro relbar2 () %}
 <div class="md-relbar2__inner md-grid">
 <div class="md-content">
-  <article class="md-content__inner md-typeset" role="main">    
+  <article class="md-content__inner md-typeset" role="main">
     <h4>Contact Us </h4>
        <p>For free technical help, visit the Percona <a class="reference external" href="https://forums.percona.com/c/postgresql/25?utm_campaign=Doc%20pages" target="_blank">Community Forum</a>.<br>
         <p>To report bugs or submit feature requests, open a <a class="reference external" href="https://jira.percona.com/projects/PG/issues/" target="_blank">JIRA</a> ticket.<br>
@@ -52,7 +52,7 @@
     data-project-logo="https://docs.percona.com/pg-stat-monitor/_static/percona-logomark-one-color-dark.png"
   ></script>
 {% endblock %}
-              
+
                  {% block extrahead %}
                  {{ super() }}
                  {% set title = config.site_name %}
@@ -78,7 +78,7 @@
                          {% include "partials/nav.html" %}
                          <br>
                          <label class="md-nav__title" for="__drawer">
-       </label> 
+       </label>
                        </div>
                      </div>
                    </div>
@@ -109,5 +109,3 @@
              posthog.init('phc_7unoI9J6Fm0SMrfDp35xNOpCRTkOAibbffQwdGWbHnL',{api_host:'https://eu.posthog.com'})
          </script>
                {% endblock %}
-              
-

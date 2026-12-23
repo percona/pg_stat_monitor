@@ -3,13 +3,12 @@
 This document describes the `pg_stat_monitor` features and gives the usage examples. For how to install and set up ``pg_stat_monitor``, see the [Installation instructions](install.md).
 
 !!! note
-    
-    Column names differ depending on the PostgreSQL version you are using. The following usage examples are provided for PostgreSQL version 15. For earlier versions of PostgreSQL, please consult the [pg_stat_monitor reference](reference.md).
 
+    Column names differ depending on the PostgreSQL version you are using. The following usage examples are provided for PostgreSQL version 15. For earlier versions of PostgreSQL, please consult the [pg_stat_monitor reference](reference.md).
 
 ## Time buckets
 
-Instead of supplying one set of ever-increasing counts, `pg_stat_monitor` computes stats for a configured number of time intervals; time buckets. This allows for much better data accuracy, especially in the case of high-resolution or unreliable networks. 
+Instead of supplying one set of ever-increasing counts, `pg_stat_monitor` computes stats for a configured number of time intervals; time buckets. This allows for much better data accuracy, especially in the case of high-resolution or unreliable networks.
 
 !!! example
 
@@ -39,7 +38,6 @@ Instead of supplying one set of ever-increasing counts, `pg_stat_monitor` comput
 ## Table and index access statistics per statement
 
 `pg_stat_monitor` collects the information about what tables were accessed by a statement. This allows you to identify all queries which access a given table easily.
-
 
 ## Query and client information
 
@@ -120,7 +118,7 @@ With this information, `pg_stat_monitor` enables users to track a query to the o
 
 ## Query timing information
 
-Understanding query execution time stats helps you identify what affects query performance and take measures to optimize it. `pg_stat_monitor` collects the total, min, max and average (mean) time it took to execute a particular query and provides this data in separate columns. 
+Understanding query execution time stats helps you identify what affects query performance and take measures to optimize it. `pg_stat_monitor` collects the total, min, max and average (mean) time it took to execute a particular query and provides this data in separate columns.
 
 !!! example
 
@@ -139,7 +137,6 @@ Understanding query execution time stats helps you identify what affects query p
          10 |               0 |             0 |             0 |              0 | SELECT  userid,  total_exec_time, min_time, max_time, mean_time, query FROM pg_stat_monitor;
     (4 rows)
     ```
-
 
 ## Query execution plan information
 
@@ -210,7 +207,7 @@ You can select whether to see queries with parameters placeholders or actual que
 `pg_stat_monitor` monitors queries per type (``SELECT``, `INSERT`, `UPDATE` or `DELETE`). It classifies the queries in the `cmd_type` and `cmd_type_text` columns. This way you can separate the queries you are interested in and focus on identifying the issues and optimizing query performance.
 
 !!! example
-    
+
     ```sql
     SELECT bucket, substr(query,0, 50) AS query, cmd_type, cmd_type_text FROM pg_stat_monitor WHERE elevel = 0;
     ```
@@ -243,9 +240,9 @@ You can select whether to see queries with parameters placeholders or actual que
 
 ## Query metadata
 
-Google’s [Sqlcommenter](https://google.github.io/sqlcommenter/) is a useful tool that in a way bridges that gap between ORM libraries and understanding the database performance. And ``pg_stat_monitor`` supports it. 
+Google’s [Sqlcommenter](https://google.github.io/sqlcommenter/) is a useful tool that in a way bridges that gap between ORM libraries and understanding the database performance. And ``pg_stat_monitor`` supports it.
 
-You can put any key-value data like what client executed a query or if it is a testing vs a production query in the comments using the `/* … */` syntax in your SQL statements. `pg_stat_monitor` parses this information and outputs it in the `comments` column in the `pg_stat_monitor` view. 
+You can put any key-value data like what client executed a query or if it is a testing vs a production query in the comments using the `/* … */` syntax in your SQL statements. `pg_stat_monitor` parses this information and outputs it in the `comments` column in the `pg_stat_monitor` view.
 
 Please note that only the latest comment value is preserved per row. The comments may be put in any format that can be parsed by a tool.
 
@@ -258,7 +255,7 @@ For more information about the comments' syntax, refer to the [Sqlcommenter docu
     ```sql
     CREATE EXTENSION hstore;
     ```
-   
+
     Create a function to convert data from text form to hstore.
 
     ```sql
@@ -269,7 +266,7 @@ For more information about the comments' syntax, refer to the [Sqlcommenter docu
         RETURN NULL;
     END; $$ LANGUAGE plpgsql STRICT;
     ```
-    
+
     Add comments.
 
     ```sql
@@ -289,7 +286,7 @@ For more information about the comments' syntax, refer to the [Sqlcommenter docu
     SELECT 1 AS num1,2 AS num2 /* { "application", java_app, "real_ip", 192.168.1.2} */;
     ```
 
-    Output: 
+    Output:
 
     ```{.sql .no-copy}
      num1 | num2
@@ -323,7 +320,7 @@ For more information about the comments' syntax, refer to the [Sqlcommenter docu
         1 |    2 |    3 |    4
     (1 row)
     ```
-    
+
     View query metadata
 
     ```sql
@@ -387,7 +384,7 @@ For more information about the comments' syntax, refer to the [Sqlcommenter docu
      select query, comments, text_to_hstore(comments) from pg_stat_monitor;                                        |
      SELECT $1 AS num1,$2 AS num2, $3 AS num3, $4 AS num4 /* { "application", psql_app, "real_ip", 192.168.1.3} */ | 192.168.1.3
     (10 rows)
-    ```    
+    ```
 
 ## Top query tracking
 
@@ -404,7 +401,6 @@ To track subqueries within a function, set the [`pg_stat_monitor.pgsm_track`](co
 !!! example
 
     In the following example we create a function `add2` that adds one parameter value to another one and call this function to calculate 1+2.
-
 
     ```sql
     CREATE OR REPLACE function add2(int, int) RETURNS int as
@@ -446,7 +442,7 @@ To track subqueries within a function, set the [`pg_stat_monitor.pgsm_track`](co
 
 ## Relations
 
-`pg_stat_monitor` provides the list of tables involved in the query in the relations column. This reduces time on identifying the tables and simplifies the analysis. 
+`pg_stat_monitor` provides the list of tables involved in the query in the relations column. This reduces time on identifying the tables and simplifies the analysis.
 
 !!! example
 
@@ -545,7 +541,7 @@ The histogram output is controlled by the following configuration parameters:
 * `pgsm_histogram_buckets` – the maximum number of buckets to be shown in histogram (default 20)
 
 !!! example
-    
+
     ```sql
     SELECT bucket, queryid, resp_calls, query FROM pg_stat_monitor;
     ```
@@ -595,27 +591,23 @@ The histogram output is controlled by the following configuration parameters:
     (22 rows)
     ```
     {% endraw %}
-    
+
 For pg_stat_monitor version 1.1.1 and earlier, the output shows the time generated automatically based on the total number of buckets in the resp_calls field which corresponds to the value specified by the user in the pgsm_histogram_buckets configuration parameter (defaults to 10).
 
 Starting with version 2.0.0 the histogram output includes two additional buckets for queries whose execution time falls out of the min/max time range specified by the user. The first bucket starts with 0 and ends with the pgsm_histogram_min value. Another bucket starts from the pgsm_histogram_max time and lasts to the infinity.
 
 These additional buckets enable users to see the how the data is distributed within the full range of values, not only the values specified within the min and max time range.
 
-!!! note 
+!!! note
 
     Additional buckets are created only if:
 
-    * the `pgsm_histogram_min` value is greater than `0` 
+    * the `pgsm_histogram_min` value is greater than `0`
     * the `pgsm_histogram_max` value is less than the maximum possible value (`2147483647`)
 
 The output shows to which bucket a value belongs to:
 
-* `()` show that the data is excluded form the range 
-* `{}` indicate the data as included in the range. 
+* `()` show that the data is excluded form the range
+* `{}` indicate the data as included in the range.
 
 For example, in the data range (1.000 - 2.778} and (2.778 - 4.162}, the value 2.778 belongs to the first bucket.
-
-
-
-

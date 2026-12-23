@@ -5,9 +5,8 @@ site_url: https://docs.percona.com/pg-stat-monitor/
 site_description: "Percona Query Performance Monitoring for PostgreSQL, built on the pg_stat_monitor extension: how it collects query statistics, plus installation, configuration and reference"
 site_author: Percona LLC
 copyright: >
-  <a href="https://www.percona.com/about">Percona LLC</a> and/or its affiliates © 2026 
+  <a href="https://www.percona.com/about">Percona LLC</a> and/or its affiliates © 2026
 
- 
 repo_name: percona/pgsm-docs
 repo_url: https://github.com/percona/pgsm-docs
 edit_uri: edit/main/docs/
@@ -56,7 +55,6 @@ theme:
     - navigation.top
     - navigation.tracking
 
-
 extra_css:
   - https://unicons.iconscout.com/release/v3.0.3/css/line.css
   - https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.4.0/css/font-awesome.min.css
@@ -92,7 +90,7 @@ markdown_extensions:
   pymdownx.tilde: {}
   pymdownx.tabbed:
     alternate_style: true
-  pymdownx.snippets:  
+  pymdownx.snippets:
     base_path: ["snippets"]
 #    auto_append:
 #     - services-banner.md
@@ -131,7 +129,7 @@ plugins:
 #  - htmlproofer # Uncomment to check links - but extends build time significantly
   - macros:
       include_yaml:
-        - 'variables.yml' # Use in markdown as '{{ VAR }}'   
+        - 'variables.yml' # Use in markdown as '{{ VAR }}'
   # llms.txt, llms-full.txt and a .md copy of every page, for AI agents.
   # percona-llmstxt fills in the sections (from nav), base_url and the rest.
   - llmstxt:
@@ -150,7 +148,7 @@ extra:
     property: G-J4J70BNH0G
 
 nav:
-  - About: 
+  - About:
     - "Percona Query Performance Monitoring for PostgreSQL": index.md
     - comparison.md
   - get-help.md
@@ -186,4 +184,3 @@ nav:
     - copyright.md
     - trademark-policy.md
 # - Version Selector: "../"
-
