@@ -157,11 +157,11 @@ Use the [ALTER SYSTEM](https://www.postgresql.org/docs/current/sql-altersystem.h
 ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_monitor';
 ```
 
-> **NOTE**: If you’ve added other modules to the `shared_preload_libraries` parameter (for example, `pg_stat_statements`), list all of them separated by commas for the `ALTER SYSTEM` command.
+> **NOTE**: If you’ve added other modules to the `shared_preload_libraries` parameter (for example, `pg_stat_statements`), list all of them separated by commas for the `ALTER SYSTEM` command. Quote each module name separately, for example: `ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_monitor', 'pg_stat_statements';`.
 >
 > In PostgreSQL 14, you can specify `pg_stat_statements` and `pg_stat_monitor` in any order. However, due to the extensions' architecture, if both `pg_stat_statements` and `pg_stat_monitor` are loaded, only the last listed extension captures utility queries, CREATE TABLE, Analyze, etc. The first listed extension captures  most common queries like SELECT, UPDATE, INSERT, but does not capture utility queries.
 >
-> Thus, to collect the whole statistics with pg_stat_monitor, we recommend to specify the extensions as follows: ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements, pg_stat_monitor'.
+> Thus, to collect the whole statistics with pg_stat_monitor, we recommend to specify the extensions as follows: `ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements', 'pg_stat_monitor';`.
 
 Start or restart the `postgresql` instance to apply the changes.
 
@@ -243,7 +243,7 @@ To uninstall `pg_stat_monitor`, do the following:
     ALTER SYSTEM SET shared_preload_libraries = '';
     ```
 
-    **Important**: If the `shared_preload_libraries` parameter includes other modules, specify them all for the `ALTER SYSTEM SET` command to keep using them.
+    **Important**: If the `shared_preload_libraries` parameter includes other modules, specify them all for the `ALTER SYSTEM SET` command to keep using them. Quote each module name separately, for example: `ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements', 'pg_stat_monitor';`.
 
 3. Restart the `postgresql` instance to apply the changes. The following command restarts PostgreSQL 19. Replace the version value with the one you are using.
 
