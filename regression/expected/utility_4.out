@@ -573,7 +573,7 @@ DEALLOCATE PREPARE ALL;
 SELECT calls, rows, query FROM pg_stat_monitor ORDER BY query COLLATE "C";
  calls | rows |                      query                      
 -------+------+-------------------------------------------------
-     2 |    2 | PREPARE stat_select AS SELECT $1 AS a;
+     2 |    2 | PREPARE stat_select AS SELECT $1 AS a
      1 |    1 | SELECT $1 as a
      1 |    1 | SELECT pg_stat_monitor_reset() IS NOT NULL AS t
 (3 rows)
