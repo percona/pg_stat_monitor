@@ -83,6 +83,40 @@ SELECT application_name, query FROM pg_stat_monitor
 SELECT pg_stat_monitor_reset();
 
 SET ROLE owner_role;
+CREATE FUNCTION owner_secdef_text_func() RETURNS bigint AS $$
+DECLARE
+    n bigint;
+BEGIN
+    SELECT count(*) INTO n FROM owner_table WHERE a = 42 /* owner secret */;
+    RETURN n;
+END
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+GRANT EXECUTE ON FUNCTION owner_secdef_text_func() TO caller_role;
+GRANT SELECT ON owner_table TO caller_role;
+
+SET ROLE su;
+SELECT pg_stat_monitor_reset();
+
+SET ROLE caller_role;
+PREPARE caller_stmt AS SELECT count(*) FROM owner_table WHERE a = 1;
+BEGIN;
+SELECT owner_secdef_text_func();
+EXECUTE caller_stmt;
+COMMIT;
+DEALLOCATE caller_stmt;
+
+SET ROLE su;
+
+-- A statement of the caller with the same query id as one run inside the
+-- SECURITY DEFINER function must report its own text, not the owner's.
+SELECT username, query FROM pg_stat_monitor
+  WHERE query LIKE '%FROM owner_table WHERE%'
+  ORDER BY username, query COLLATE "C";
+
+SELECT pg_stat_monitor_reset();
+
+SET ROLE owner_role;
+DROP FUNCTION owner_secdef_text_func();
 DROP FUNCTION owner_secdef_func();
 DROP FUNCTION owner_secdef_ddl_func();
 DROP FUNCTION owner_secdef_appname_func();

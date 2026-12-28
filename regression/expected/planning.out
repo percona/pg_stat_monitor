@@ -73,9 +73,9 @@ SELECT plans, calls, rows, query FROM pg_stat_monitor
 -- invalidations could force more
 SELECT plans >= 2 AND plans <= calls AS plans_ok, calls, rows, query FROM pg_stat_monitor
     WHERE query LIKE 'PREPARE%' ORDER BY query COLLATE "C";
- plans_ok | calls | rows |                         query                          
-----------+-------+------+--------------------------------------------------------
- t        |     4 |    4 | PREPARE prep1 AS SELECT COUNT(*) FROM stats_plan_test;
+ plans_ok | calls | rows |                         query                         
+----------+-------+------+-------------------------------------------------------
+ t        |     4 |    4 | PREPARE prep1 AS SELECT COUNT(*) FROM stats_plan_test
 (1 row)
 
 --
@@ -109,7 +109,39 @@ SELECT plans, calls FROM pg_stat_monitor WHERE query LIKE 'PREPARE prep2%'
      1 |     2
 (1 row)
 
+--
+-- Planning is counted for the statement that was planned, not for a nested
+-- statement with the same query id
+--
+SELECT pg_stat_monitor_reset() IS NOT NULL AS t;
+ t 
+---
+ t
+(1 row)
+
+CREATE TABLE stats_plan_trg_test (a int);
+CREATE FUNCTION stats_plan_trg() RETURNS trigger AS
+$$
+BEGIN
+    IF NEW.a = 1 THEN
+        INSERT INTO stats_plan_trg_test VALUES (2);
+    END IF;
+    RETURN NEW;
+END
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER stats_plan_trg AFTER INSERT ON stats_plan_trg_test
+    FOR EACH ROW EXECUTE FUNCTION stats_plan_trg();
+INSERT INTO stats_plan_trg_test VALUES (1);
+SELECT sum(plans) AS plans, sum(calls) AS calls, query FROM pg_stat_monitor
+    WHERE query LIKE 'INSERT INTO stats_plan_trg_test%' GROUP BY query;
+ plans | calls |                    query                    
+-------+-------+---------------------------------------------
+     1 |     1 | INSERT INTO stats_plan_trg_test VALUES ($1)
+(1 row)
+
 -- Cleanup
+DROP TABLE stats_plan_trg_test;
+DROP FUNCTION stats_plan_trg;
 DROP TABLE stats_plan_test;
 DEALLOCATE prep1;
 DEALLOCATE prep2;

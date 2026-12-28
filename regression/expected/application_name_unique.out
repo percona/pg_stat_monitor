@@ -54,13 +54,13 @@ EXECUTE p;
 
 -- Prepared statements should not have application_name 'selfset'
 SELECT query, application_name FROM pg_stat_monitor ORDER BY query, application_name COLLATE "C";
-                                 query                                 | application_name 
------------------------------------------------------------------------+------------------
- PREPARE p AS SELECT set_config('application_name', 'selfset', false); | another_name
- PREPARE p AS SELECT set_config('application_name', 'selfset', false); | psql
- SELECT pg_stat_monitor_reset()                                        | psql
- SET application_name = 'another_name'                                 | selfset
- SET plan_cache_mode = force_generic_plan                              | psql
+                                query                                 | application_name 
+----------------------------------------------------------------------+------------------
+ PREPARE p AS SELECT set_config('application_name', 'selfset', false) | another_name
+ PREPARE p AS SELECT set_config('application_name', 'selfset', false) | psql
+ SELECT pg_stat_monitor_reset()                                       | psql
+ SET application_name = 'another_name'                                | selfset
+ SET plan_cache_mode = force_generic_plan                             | psql
 (5 rows)
 
 DEALLOCATE p;

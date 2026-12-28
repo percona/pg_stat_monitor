@@ -52,7 +52,7 @@ SELECT calls, generic_plan_calls, custom_plan_calls, query FROM pg_stat_monitor
     ORDER BY query COLLATE "C";
  calls | generic_plan_calls | custom_plan_calls |                      query                      
 -------+--------------------+-------------------+-------------------------------------------------
-     2 |                  1 |                 1 | PREPARE p1 AS SELECT $1 AS a;
+     2 |                  1 |                 1 | PREPARE p1 AS SELECT $1 AS a
      1 |                  0 |                 0 | SELECT pg_stat_monitor_reset() IS NOT NULL AS t
      2 |                  0 |                 0 | SET plan_cache_mode TO $1
 (3 rows)
@@ -99,7 +99,7 @@ SELECT calls, generic_plan_calls, custom_plan_calls, toplevel, query FROM pg_sta
 -------+--------------------+-------------------+----------+----------------------------------------------------------------------------------
      2 |                  0 |                 0 | t        | EXPLAIN (ANALYZE, COSTS OFF, SUMMARY OFF, TIMING OFF, BUFFERS OFF) EXECUTE p1(1)
      2 |                  0 |                 0 | t        | EXPLAIN (COSTS OFF) EXECUTE p1(1)
-     4 |                  2 |                 2 | f        | PREPARE p1 AS SELECT $1;
+     4 |                  2 |                 2 | f        | PREPARE p1 AS SELECT $1
      1 |                  0 |                 0 | t        | SELECT pg_stat_monitor_reset() IS NOT NULL AS t
      2 |                  0 |                 0 | t        | SET plan_cache_mode TO $1
 (5 rows)

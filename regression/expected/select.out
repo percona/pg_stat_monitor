@@ -207,11 +207,11 @@ EXECUTE pgsm_test(1);
 
 DEALLOCATE pgsm_test;
 SELECT calls, rows, query FROM pg_stat_monitor ORDER BY query COLLATE "C";
- calls | rows |                         query                         
--------+------+-------------------------------------------------------
-     1 |    1 | PREPARE pgsm_test (int) AS SELECT $1, 'test' LIMIT 1;
-     4 |    4 | SELECT $1                                            +
-       |      |     -- but this one will appear                      +
+ calls | rows |                        query                         
+-------+------+------------------------------------------------------
+     1 |    1 | PREPARE pgsm_test (int) AS SELECT $1, 'test' LIMIT 1
+     4 |    4 | SELECT $1                                           +
+       |      |     -- but this one will appear                     +
        |      |     AS "text"
      2 |    2 | SELECT $1 + $2
      3 |    3 | SELECT $1 + $2 + $3 AS "add"
@@ -225,9 +225,9 @@ SELECT calls, rows, query FROM pg_stat_monitor ORDER BY query COLLATE "C";
      1 |    1 | SELECT $1 || $2
      2 |    2 | SELECT DISTINCT $1 AS "int"
      1 |    1 | SELECT pg_stat_monitor_reset() IS NOT NULL AS t
-     1 |    2 | WITH t(f) AS (                                       +
-       |      |     VALUES ($1), ($2)                                +
-       |      | )                                                    +
+     1 |    2 | WITH t(f) AS (                                      +
+       |      |     VALUES ($1), ($2)                               +
+       |      | )                                                   +
        |      |     SELECT f FROM t ORDER BY f
      1 |    1 | select $1::jsonb ? $2
 (16 rows)
