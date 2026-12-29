@@ -248,7 +248,7 @@ install_deps() {
             echo "waiting"
             sleep 1
         done
-    else 
+    else
         . /etc/os-release
         export DEBIAN="${VERSION_CODENAME}"
         if [[ "x${DEBIAN}" == "xbullseye" ]]; then
@@ -263,7 +263,7 @@ EOF
         apt-get update
         DEBIAN_FRONTEND=noninteractive apt-get -y install lsb-release gnupg git wget curl ca-certificates
         export DEBIAN=$(lsb_release -sc)
-        
+
         wget https://repo.percona.com/apt/percona-release_latest.generic_all.deb
         dpkg -i percona-release_latest.generic_all.deb
         rm -f percona-release_latest.generic_all.deb
