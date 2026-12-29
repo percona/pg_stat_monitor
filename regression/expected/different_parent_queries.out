@@ -16,19 +16,19 @@ BEGIN
     PERFORM 1 + 2;
 END
 $$ LANGUAGE plpgsql;
-SELECT pg_stat_monitor_reset(); 
+SELECT pg_stat_monitor_reset();
  pg_stat_monitor_reset 
 -----------------------
  
 (1 row)
 
-SELECT test(); 
+SELECT test();
  test 
 ------
  
 (1 row)
 
-SELECT test2();  	
+SELECT test2();
  test2 
 -------
  

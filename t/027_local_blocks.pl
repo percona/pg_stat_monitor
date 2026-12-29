@@ -95,7 +95,6 @@ if ($PGSM::PG_MAJOR_VERSION >= 17)
 	is($stdout, 't', "Check: local_blk_write_time should not be 0.");
 }
 
-
 # Compare values for query 'SELECT * FROM t1'
 ($cmdret, $stdout, $stderr) = $node->psql('postgres',
 	'SELECT pgsm.local_blks_hit <> 0 FROM pg_stat_monitor AS pgsm WHERE pgsm.query LIKE \'%FROM t1%\';'

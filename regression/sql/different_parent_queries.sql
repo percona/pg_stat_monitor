@@ -14,9 +14,9 @@ BEGIN
 END
 $$ LANGUAGE plpgsql;
 
-SELECT pg_stat_monitor_reset(); 
-SELECT test(); 
-SELECT test2();  	
+SELECT pg_stat_monitor_reset();
+SELECT test();
+SELECT test2();
 
 SELECT 1 + 2;
 SELECT left(query, 15) AS query, calls, top_query, pgsm_query_id FROM pg_stat_monitor ORDER BY query, top_query COLLATE "C";
