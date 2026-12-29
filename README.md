@@ -240,10 +240,16 @@ To uninstall `pg_stat_monitor`, do the following:
 2. Remove `pg_stat_monitor` from the `shared_preload_libraries` configuration parameter:
 
     ```sql
-    ALTER SYSTEM SET shared_preload_libraries = '';
+    ALTER SYSTEM SET shared_preload_libraries = NULL;
     ```
 
-    **Important**: If the `shared_preload_libraries` parameter includes other modules, specify them all for the `ALTER SYSTEM SET` command to keep using them. Quote each module name separately, for example: `ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements', 'pg_stat_monitor';`.
+    Before PostgreSQL 19 there was no way to set the empty list with `ALTER SYSTEM` so you would need to edit `postgresql.auto.conf` manually or use the following command to delete the line from the file:
+
+    ```sql
+    ALTER SYSTEM SET shared_preload_libraries = DEFAULT;
+    ```
+
+    **Important**: If the `shared_preload_libraries` parameter includes other modules, specify them all for the `ALTER SYSTEM SET` command to keep using them. Quote each module name separately, for example: `ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements', 'sepgsql';`.
 
 3. Restart the `postgresql` instance to apply the changes. The following command restarts PostgreSQL 19. Replace the version value with the one you are using.
 
